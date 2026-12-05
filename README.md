@@ -1,0 +1,322 @@
+# Pey API
+
+API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre wallets.
+
+**Stack:** Java 21 · Spring Boot 4 · Spring Security · JPA/Hibernate · MySQL 8.4 · Docker
+
+---
+
+## Requisitos
+
+- [Docker](https://docs.docker.com/get-docker/) y Docker Compose
+- Java 21 (solo si vas a correr la API fuera de Docker)
+
+---
+
+## Configuración
+
+1. Copia la plantilla de variables de entorno:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Llena los valores vacíos en `.env`:
+
+   ```bash
+   # Genera un secreto para JWT (mínimo 32 caracteres)
+   openssl rand -base64 48
+   ```
+
+   | Variable | Descripción | Ejemplo |
+   |---|---|---|
+   | `PORT` | Puerto de la API | `8080` |
+   | `DB_HOST` | Host de MySQL (fuera de Docker) | `localhost` |
+   | `DB_PORT` | Puerto de MySQL expuesto en tu máquina | `3307` |
+   | `DB_NAME` | Nombre de la base de datos | `pey_db` |
+   | `DB_USER` | Usuario de MySQL (no puede ser `root`) | `pey` |
+   | `DB_PASSWORD` | Contraseña del usuario | — |
+   | `MYSQL_ROOT_PASSWORD` | Contraseña de root del contenedor MySQL | — |
+   | `CORS_ORIGINS` | Orígenes del frontend permitidos, separados por coma. No se permite `*` | `http://localhost:5173` |
+   | `JWT_SECRET` | Secreto para firmar los tokens (32+ caracteres) | — |
+   | `JWT_ACCESS_TTL` | Duración del access token | `15m` |
+   | `JWT_REFRESH_TTL` | Duración del refresh token | `7d` |
+   | `COOKIE_SECURE` | `true` en producción (requiere HTTPS) | `false` |
+   | `COOKIE_SAME_SITE` | `Lax`, `Strict` o `None` (front y API en dominios distintos; requiere `COOKIE_SECURE=true`) | `Lax` |
+
+> `.env` está en `.gitignore`. Nunca lo subas al repositorio; sube solo `.env.example`.
+
+---
+
+## Ejecutar con Docker (recomendado)
+
+```bash
+docker compose up -d --build
+```
+
+Levanta dos contenedores:
+
+| Contenedor | Puerto en tu máquina |
+|---|---|
+| `pey_api` | `http://localhost:8080` |
+| `pey_mysql` | `localhost:3307` |
+
+Las tablas se crean automáticamente al arrancar.
+
+Comandos útiles:
+
+```bash
+docker compose logs -f api     # ver logs de la API
+docker compose restart api     # reiniciar la API
+docker compose up -d --build   # reconstruir tras cambios en el código
+docker compose down            # detener (los datos se conservan)
+docker compose down -v         # detener y BORRAR la base de datos
+```
+
+---
+
+## Ejecutar en local (desarrollo)
+
+Útil para depurar desde el IDE. Usa el MySQL del contenedor:
+
+```bash
+docker compose up -d mysql     # solo la base de datos
+./mvnw spring-boot:run         # la API, desde la raíz del proyecto
+```
+
+La API lee el `.env` automáticamente. Si la corres desde IntelliJ, verifica que el *Working directory* sea la raíz del proyecto y que la clase principal sea `com.pey.api.Main`.
+
+---
+
+## CI
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) se ejecuta en cada push y pull request con tres jobs en orden:
+
+| Job | Qué hace | Comando local equivalente |
+|---|---|---|
+| **Lint** | Verifica las reglas de arquitectura | `python3 .agents/skills/spring-hexagonal-features/scripts/check_architecture.py src/main/java` |
+| **Build** | Compila y genera el `.jar` | `./mvnw -B package -DskipTests` |
+| **Test** | Ejecuta los tests | `./mvnw -B test` |
+
+Si un job falla, los siguientes no se ejecutan.
+
+---
+
+## Autenticación
+
+La sesión se maneja con **cookies HttpOnly** (el frontend nunca ve los tokens) y las contraseñas se guardan con **Argon2id** (parámetros mínimos de OWASP: 19 MB de memoria, 2 iteraciones, 1 hilo).
+
+| Cookie | Duración | Se envía a |
+|---|---|---|
+| `access_token` | 15 min | Todas las rutas |
+| `refresh_token` | 7 días | Solo `/api/auth` |
+
+Flujo:
+
+1. `POST /api/auth/register` o `POST /api/auth/login` → la API responde con las dos cookies.
+2. Las demás peticiones envían la cookie automáticamente.
+3. Cuando una petición responde `401`, llama a `POST /api/auth/refresh` y reintenta.
+4. `POST /api/auth/logout` borra las cookies.
+
+**En el frontend** todas las peticiones deben incluir credenciales:
+
+```js
+// fetch
+fetch("http://localhost:8080/api/auth/me", { credentials: "include" });
+
+// axios
+axios.defaults.withCredentials = true;
+```
+
+---
+
+## Endpoints
+
+Todas las rutas requieren sesión excepto las marcadas como públicas.
+
+### Auth — `/api/auth`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/register` | Crea usuario e inicia sesión **(pública)** |
+| `POST` | `/login` | Inicia sesión **(pública)** |
+| `POST` | `/refresh` | Renueva las cookies **(pública)** |
+| `POST` | `/logout` | Cierra sesión **(pública)** |
+| `GET` | `/me` | Usuario de la sesión actual |
+
+```json
+// POST /api/auth/register
+{ "name": "Ana", "email": "ana@correo.com", "password": "minimo8caracteres" }
+
+// POST /api/auth/login
+{ "email": "ana@correo.com", "password": "minimo8caracteres" }
+```
+
+### Permisos
+
+Cada usuario solo puede operar sobre lo suyo. El usuario se toma siempre de la sesión (cookie), nunca del body ni de la URL.
+
+- **Wallets y transacciones:** solo las de tus propias wallets.
+- **Pagos:** solo puedes pagar **desde** una wallet tuya, pero puedes pagar **a** la wallet de cualquier usuario.
+- **Ver un pago:** si lo enviaste o lo recibiste.
+- **Reembolsar un pago:** solo quien lo **recibió**, porque es quien devuelve el dinero.
+- Si un recurso no es tuyo, la API responde `404`, igual que si no existiera, para no revelar que existe.
+
+### Usuarios — `/api/users`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `PUT` | `/me` | Actualiza tu nombre y email |
+| `DELETE` | `/me` | Elimina tu cuenta |
+
+Tus datos se consultan con `GET /api/auth/me`.
+
+```json
+// PUT /api/users/me
+{ "name": "Ana", "email": "ana@correo.com" }
+```
+
+### Wallets — `/api/wallets`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | *(base)* | Crea una wallet tuya con saldo 0 |
+| `GET` | *(base)* | Lista tus wallets |
+| `GET` | `/{id}` | Obtiene una de tus wallets |
+
+```json
+// POST /api/wallets
+{ "currency": "MXN" }
+```
+
+### Transacciones — `/api/transactions`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | *(base)* | Depósito o retiro sobre una wallet tuya |
+| `GET` | `/{id}` | Obtiene una transacción de tus wallets |
+| `GET` | `/wallet/{walletId}` | Historial de una wallet tuya |
+
+```json
+// POST /api/transactions   (type: DEPOSIT | WITHDRAWAL)
+{ "walletId": 1, "type": "DEPOSIT", "amount": 500.00, "description": "Recarga" }
+```
+
+### Pagos — `/api/payments`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | *(base)* | Paga desde una wallet tuya a cualquier wallet de la misma moneda |
+| `GET` | `/{id}` | Obtiene un pago que enviaste o recibiste |
+| `GET` | `/wallet/{walletId}` | Pagos enviados y recibidos por una wallet tuya |
+| `POST` | `/{id}/refund` | Reembolsa un pago que recibiste (solo una vez) |
+
+```json
+// POST /api/payments
+{ "fromWalletId": 1, "toWalletId": 2, "amount": 120.50, "concept": "Cena" }
+```
+
+### Formato de errores
+
+Todas las respuestas de error tienen la misma forma:
+
+```json
+{
+  "status": 400,
+  "message": "Datos inválidos",
+  "errors": { "email": "El email no es válido" },
+  "timestamp": "2026-12-05T05:42:01.887Z"
+}
+```
+
+| Status | Cuándo |
+|---|---|
+| `400` | Validación fallida o regla de negocio (ej. saldo insuficiente) |
+| `401` | Sin sesión, sesión expirada o credenciales incorrectas |
+| `404` | Recurso no encontrado o que no te pertenece |
+| `500` | Error interno (se registra en los logs) |
+
+---
+
+## Arquitectura
+
+Arquitectura hexagonal organizada por features (*Screaming Architecture*): al abrir `features/` se ve de qué trata el negocio.
+
+```
+src/main/java/com/pey/api/
+├── Main.java
+├── core/                         Lo compartido por todas las features
+│   ├── config/                   CORS
+│   ├── exception/                Excepciones y manejador global de errores
+│   ├── security/                 Spring Security, JWT, Argon2 (+ puertos PasswordHasher, TokenIssuer, TokenVerifier)
+│   ├── transaction/              Puerto TransactionRunner y su implementación con Spring
+│   └── web/                      RequestReader (lee y valida requests)
+└── features/
+    ├── auth/
+    ├── users/
+    ├── wallets/
+    ├── transactions/
+    └── payments/
+        ├── domain/
+        │   ├── entities/         Modelo y reglas de negocio (sin Spring)
+        │   ├── exceptions/       Excepciones del dominio (ej. InsufficientFundsException)
+        │   └── repositories/     Interfaces (puertos)
+        ├── application/
+        │   ├── dto/
+        │   │   ├── request/      Entrada nombrada por acción: CreatePaymentRequest, UpdateUserRequest...
+        │   │   └── response/     Salida: PaymentResponse, UserResponse...
+        │   ├── services/         Lógica compartida por varios casos de uso (SessionIssuer, WalletTransfer)
+        │   └── usecases/         Un caso de uso por clase: CreatePayment, RefundPayment...
+        └── infrastructure/
+            ├── adapters/         JPA + MySQL: XJpaEntity, XJpaRepository, XMapper, MySQLXRepository
+            ├── controllers/      Handlers HTTP
+            ├── dependencies/     Inyección de dependencias de la feature
+            ├── handlers/         Traduce las excepciones del dominio a respuestas HTTP
+            └── routes/           Registro de rutas: .GET(), .POST(), .PUT()...
+```
+
+Las dependencias apuntan siempre hacia adentro: `infrastructure → application → domain`.
+
+- `domain` no importa nada de Spring, JPA ni de `core`.
+- `application` no importa Spring ni `infrastructure`; usa puertos (`PasswordHasher`, `TokenIssuer`, `TokenVerifier`, `TransactionRunner`, repositorios).
+- Entre features solo se depende del `domain` de la otra feature (sus entidades e interfaces).
+- `core` no depende de ninguna feature.
+
+### Agregar una feature nueva
+
+Toma `users` como plantilla y sigue este orden:
+
+1. `domain/entities/` — la entidad.
+2. `domain/repositories/` — la interfaz del repositorio.
+3. `application/dto/request/` — un request por acción (`CreateXRequest`, `UpdateXRequest`) con sus validaciones; `application/dto/response/` — `XResponse`.
+4. `application/usecases/` — un caso de uso por acción, con método `execute()`.
+5. `infrastructure/adapters/` — `XJpaEntity`, `XJpaRepository`, `XMapper` (dominio ↔ JPA) y `MySQLXRepository`.
+6. `infrastructure/controllers/` — los handlers (`ServerRequest` → `ServerResponse`).
+7. `infrastructure/dependencies/` — construye repositorio, casos de uso y controller con `@Bean`.
+8. `infrastructure/routes/` — registra las rutas.
+
+Si la feature tiene rutas públicas (sin sesión), declara un bean `PublicRoutes` en su `routes/`. No hace falta tocar `core`:
+
+```java
+@Bean
+public PublicRoutes authPublicRoutes() {
+    return PublicRoutes.of("/api/auth/login", "/api/auth/register");
+}
+```
+
+### Reglas de arquitectura
+
+Todas las reglas del proyecto están en la skill [`.agents/skills/spring-hexagonal-features/`](.agents/skills/spring-hexagonal-features/SKILL.md), con plantillas de código en `references/`. Funciona con varios agentes:
+
+| Agente | Cómo la encuentra |
+|---|---|
+| Codex | `.agents/skills/` + `AGENTS.md` |
+| OpenCode | `.agents/skills/` + `AGENTS.md` |
+| Claude Code | `.claude/skills/` (enlace simbólico a `.agents/skills/`) + `CLAUDE.md` (importa `AGENTS.md`) |
+| Cursor, Copilot y otros | `AGENTS.md` (resumen de reglas con referencia a la skill) |
+
+Para verificar que el código cumple la arquitectura (regla de dependencia, una clase por archivo, sin comentarios, DTOs, etc.):
+
+```bash
+python3 .agents/skills/spring-hexagonal-features/scripts/check_architecture.py src/main/java
+```
