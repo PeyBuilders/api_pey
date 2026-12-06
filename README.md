@@ -43,6 +43,9 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `JWT_REFRESH_TTL` | Duración del refresh token | `7d` |
    | `COOKIE_SECURE` | `true` en producción (requiere HTTPS) | `false` |
    | `COOKIE_SAME_SITE` | `Lax`, `Strict` o `None` (front y API en dominios distintos; requiere `COOKIE_SECURE=true`) | `Lax` |
+   | `PEY_BASE_URL` | URL base de la API de Pey | `https://api.pey.mx` |
+   | `PEY_API_KEY` | API key de Pey (portal.mipey.mx → Desarrollador). Sin ella, los cobros responden `502` | — |
+   | `PEY_WEBHOOK_SECRET` | Secreto de los webhooks de Pey (se muestra una sola vez al crearlo) | — |
 
 > `.env` está en `.gitignore`. Nunca lo subas al repositorio; sube solo `.env.example`.
 
@@ -199,6 +202,19 @@ El nombre y los apellidos viven en `peoples`; el email y la contraseña en `user
 
 Tu usuario completo (email + nombre) se consulta con `GET /api/auth/me`.
 
+### Cobros — `/api/charges`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/qr` | Crea un QR CoDi en Pey y devuelve `id`, `qrString` y `expiresAt` |
+
+```json
+// POST /api/charges/qr
+{ "amount": 15.50, "concept": "Refresco" }
+```
+
+El QR siempre se crea con `expiration = 360` (el mínimo de Pey; con 0 nunca vence). Pey no tiene sandbox: usa montos pequeños. Si Pey falla o no hay `PEY_API_KEY`, responde `502`.
+
 ### Wallets — `/api/wallets`
 
 | Método | Ruta | Descripción |
@@ -276,6 +292,7 @@ src/main/java/com/pey/api/
 │   └── web/                      RequestReader (lee y valida requests)
 └── features/
     ├── auth/
+    ├── charges/
     ├── peoples/
     ├── users/
     ├── wallets/
