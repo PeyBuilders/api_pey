@@ -22,7 +22,7 @@ public class UpdateUser {
             throw new BusinessException("Ya existe un usuario con ese email");
         }
 
-        user.updateProfile(request.name().trim(), email);
+        user.changeEmail(email);
         return UserResponse.from(userRepository.save(user));
     }
 }

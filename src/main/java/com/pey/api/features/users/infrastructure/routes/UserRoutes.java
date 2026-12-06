@@ -15,8 +15,7 @@ public class UserRoutes {
     public RouterFunction<ServerResponse> userRouter(UserController controller) {
         return route()
                 .path("/api/users", r -> r
-                        .PUT("/me", controller::updateMe)
-                        .DELETE("/me", controller::deleteMe))
+                        .PUT("/me", controller::updateMe))
                 .build();
     }
 }

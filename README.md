@@ -73,6 +73,15 @@ docker compose down            # detener (los datos se conservan)
 docker compose down -v         # detener y BORRAR la base de datos
 ```
 
+### Base de datos
+
+El esquema vive en `01_schema.sql`, que es la fuente de verdad. MySQL lo ejecuta solo la **primera vez** que se crea el volumen, y Hibernate solo lo **valida** (`ddl-auto=validate`), no lo modifica.
+
+Si cambias `01_schema.sql`, tienes que recrear la base: `docker compose down -v && docker compose up -d --build` (borra los datos).
+
+Al borrar una cuenta (`DELETE /api/peoples/me`) se eliminan en cascada sus wallets, máquinas, productos y ventas. Si tiene pagos entre wallets, la API responde `409` y no borra nada, para no perder historial de otros usuarios.
+
+
 ---
 
 ## Ejecutar en local (desarrollo)
@@ -146,7 +155,7 @@ Todas las rutas requieren sesión excepto las marcadas como públicas.
 
 ```json
 // POST /api/auth/register
-{ "name": "Ana", "email": "ana@correo.com", "password": "minimo8caracteres" }
+{ "name": "Ana", "secondName": null, "lastName": "López", "secondLastName": null, "email": "ana@correo.com", "password": "minimo8caracteres" }
 
 // POST /api/auth/login
 { "email": "ana@correo.com", "password": "minimo8caracteres" }
@@ -166,15 +175,29 @@ Cada usuario solo puede operar sobre lo suyo. El usuario se toma siempre de la s
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `PUT` | `/me` | Actualiza tu nombre y email |
-| `DELETE` | `/me` | Elimina tu cuenta |
-
-Tus datos se consultan con `GET /api/auth/me`.
+| `PUT` | `/me` | Actualiza tu email |
 
 ```json
 // PUT /api/users/me
-{ "name": "Ana", "email": "ana@correo.com" }
+{ "email": "ana@correo.com" }
 ```
+
+### Personas — `/api/peoples`
+
+El nombre y los apellidos viven en `peoples`; el email y la contraseña en `users`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/me` | Tus datos personales |
+| `PUT` | `/me` | Actualiza tu nombre y apellidos |
+| `DELETE` | `/me` | Elimina tu cuenta (usuario y persona) |
+
+```json
+// PUT /api/peoples/me
+{ "name": "Ana", "secondName": null, "lastName": "López", "secondLastName": null }
+```
+
+Tu usuario completo (email + nombre) se consulta con `GET /api/auth/me`.
 
 ### Wallets — `/api/wallets`
 
@@ -253,6 +276,7 @@ src/main/java/com/pey/api/
 │   └── web/                      RequestReader (lee y valida requests)
 └── features/
     ├── auth/
+    ├── peoples/
     ├── users/
     ├── wallets/
     ├── transactions/

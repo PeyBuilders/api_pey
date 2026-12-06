@@ -1,7 +1,6 @@
 package com.pey.api.features.users.infrastructure.dependencies;
 
 import com.pey.api.core.web.RequestReader;
-import com.pey.api.features.users.application.usecases.DeleteUser;
 import com.pey.api.features.users.application.usecases.UpdateUser;
 import com.pey.api.features.users.domain.repositories.UserRepository;
 import com.pey.api.features.users.infrastructure.adapters.MySQLUserRepository;
@@ -24,12 +23,7 @@ public class UserDependencies {
     }
 
     @Bean
-    public DeleteUser deleteUser(UserRepository userRepository) {
-        return new DeleteUser(userRepository);
-    }
-
-    @Bean
-    public UserController userController(UpdateUser updateUser, DeleteUser deleteUser, RequestReader reader) {
-        return new UserController(updateUser, deleteUser, reader);
+    public UserController userController(UpdateUser updateUser, RequestReader reader) {
+        return new UserController(updateUser, reader);
     }
 }

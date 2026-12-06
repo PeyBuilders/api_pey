@@ -13,13 +13,12 @@ import java.time.LocalDateTime;
 public class User {
 
     private Long id;
-    private String name;
     private String email;
     private String passwordHash;
+    private Long peopleId;
     private LocalDateTime createdAt;
 
-    public void updateProfile(String name, String email) {
-        this.name = name;
+    public void changeEmail(String email) {
         this.email = email;
     }
 }

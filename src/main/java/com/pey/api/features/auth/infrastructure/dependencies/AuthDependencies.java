@@ -5,7 +5,10 @@ import com.pey.api.core.security.JwtProperties;
 import com.pey.api.core.security.PasswordHasher;
 import com.pey.api.core.security.TokenIssuer;
 import com.pey.api.core.security.TokenVerifier;
+import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.core.web.RequestReader;
+import com.pey.api.features.auth.application.services.AuthUserAssembler;
+import com.pey.api.features.peoples.domain.repositories.PersonRepository;
 import com.pey.api.features.auth.application.services.SessionIssuer;
 import com.pey.api.features.auth.application.usecases.GetCurrentUser;
 import com.pey.api.features.auth.application.usecases.Login;
@@ -22,14 +25,20 @@ import org.springframework.context.annotation.Configuration;
 public class AuthDependencies {
 
     @Bean
-    public SessionIssuer sessionIssuer(TokenIssuer tokenIssuer) {
-        return new SessionIssuer(tokenIssuer);
+    public AuthUserAssembler authUserAssembler(PersonRepository personRepository) {
+        return new AuthUserAssembler(personRepository);
     }
 
     @Bean
-    public Register register(UserRepository userRepository, PasswordHasher passwordHasher,
-                             SessionIssuer sessionIssuer) {
-        return new Register(userRepository, passwordHasher, sessionIssuer);
+    public SessionIssuer sessionIssuer(TokenIssuer tokenIssuer, AuthUserAssembler authUserAssembler) {
+        return new SessionIssuer(tokenIssuer, authUserAssembler);
+    }
+
+    @Bean
+    public Register register(UserRepository userRepository, PersonRepository personRepository,
+                             PasswordHasher passwordHasher, SessionIssuer sessionIssuer,
+                             TransactionRunner transactionRunner) {
+        return new Register(userRepository, personRepository, passwordHasher, sessionIssuer, transactionRunner);
     }
 
     @Bean
@@ -44,8 +53,8 @@ public class AuthDependencies {
     }
 
     @Bean
-    public GetCurrentUser getCurrentUser(UserRepository userRepository) {
-        return new GetCurrentUser(userRepository);
+    public GetCurrentUser getCurrentUser(UserRepository userRepository, AuthUserAssembler authUserAssembler) {
+        return new GetCurrentUser(userRepository, authUserAssembler);
     }
 
     @Bean
