@@ -260,6 +260,26 @@ Un carril es un botón + un servo. Aquí vive el precio. Número de carril del 1
 | `POST` | `/{laneId}/enable` · `/{laneId}/disable` | Habilita o deshabilita |
 | `DELETE` | `/{laneId}` | Borra; si tiene ventas responde `409` (deshabilítalo) |
 
+### Inventario — `/api/machines/{machineId}`
+
+Las existencias no se guardan: se calculan sumando los movimientos de cada carril (vista `v_lane_stock`). `stock` es lo físico, `reserved` lo apartado por ventas en curso y `available` lo que se puede vender. `status` es `OK`, `LOW` (en o bajo el umbral) o `EMPTY`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/stock` | Existencias de todos los carriles de la máquina |
+| `POST` | `/lanes/{laneId}/movements` | Registra un movimiento y devuelve las existencias del carril (`201`) |
+| `GET` | `/lanes/{laneId}/movements` | Últimos 50 movimientos del carril, del más reciente al más antiguo |
+
+```json
+{ "type": "RESTOCK", "quantity": 8, "reason": "Carga del lunes" }
+```
+
+- `RESTOCK`: recarga, cantidad positiva. El carril debe tener producto.
+- `WASTE`: merma (caducado, dañado), cantidad positiva que se resta.
+- `ADJUSTMENT`: ajuste por conteo, cantidad con signo (`-2`, `3`), distinta de 0.
+
+Si el resultado queda bajo 0 o supera la capacidad del carril responde `400` con el motivo. Las ventas pagadas y entregadas se descuentan solas en la vista; no se registran como movimiento.
+
 ### Dispositivo (ESP32) — `/api/device`
 
 Rutas para la máquina física. No usan cookies: se autentican con el header `X-Machine-Key: <apiKey>`. Clave inválida o máquina desactivada → `401`.
@@ -360,6 +380,7 @@ src/main/java/com/pey/api/
 └── features/
     ├── auth/
     ├── charges/
+    ├── inventory/
     ├── lanes/
     ├── machines/
     ├── peoples/
