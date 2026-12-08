@@ -209,6 +209,34 @@ El nombre y los apellidos viven en `peoples`; el email y la contraseña en `user
 
 Tu usuario completo (email + nombre) se consulta con `GET /api/auth/me`.
 
+### Máquinas — `/api/machines`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `` | Registra una máquina y devuelve su `apiKey` **una sola vez** |
+| `GET` | `` | Tus máquinas, con `online` (latido en los últimos 30 s), `firmwareVersion` y `lastSeenAt` |
+| `GET` | `/{id}` | Una máquina |
+| `PUT` | `/{id}` | Cambia nombre y ubicación |
+| `POST` | `/{id}/activate` · `/{id}/deactivate` | Activa o desactiva (desactivada, su clave deja de funcionar) |
+| `POST` | `/{id}/rotate-key` | Genera una clave nueva; la anterior deja de servir |
+| `GET` | `/{id}/events` | Últimos 50 eventos del dispositivo |
+
+```json
+// POST /api/machines
+{ "name": "Expendedora 1", "locationName": "Cafetería" }
+```
+
+En la base solo se guarda el SHA-256 de la clave.
+
+### Dispositivo (ESP32) — `/api/device`
+
+Rutas para la máquina física. No usan cookies: se autentican con el header `X-Machine-Key: <apiKey>`. Clave inválida o máquina desactivada → `401`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/heartbeat` | Latido; body opcional `{ "firmwareVersion": "1.0.0" }` → `204` |
+| `POST` | `/events` | `{ "type": "SERVO_ERROR", "message": "..." }` → `201`. Tipos: `BOOT`, `ONLINE`, `OFFLINE`, `WIFI_RECONNECT`, `SERVO_ERROR`, `SENSOR_ERROR`, `OTHER` |
+
 ### Cobros — `/api/charges`
 
 | Método | Ruta | Descripción |
@@ -300,6 +328,7 @@ src/main/java/com/pey/api/
 └── features/
     ├── auth/
     ├── charges/
+    ├── machines/
     ├── peoples/
     ├── users/
     ├── wallets/
