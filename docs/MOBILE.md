@@ -28,7 +28,7 @@ Estado de cada endpoint:
 | Perfil | Ver y editar nombre y apellidos; cambiar email; eliminar cuenta | ✅ `GET /api/auth/me`, `PUT /api/peoples/me`, `PUT /api/users/me`, `DELETE /api/peoples/me` |
 | Ventas de hoy | Total de intentos, ventas pagadas, ingresos, entregadas, fallidas y vencidas por máquina | 🕓 #10 |
 | Detalle de ventas | Lista con carril, producto, monto, estado y horas (pagada y entregada) | 🕓 #10 |
-| Existencias por carril | Stock, reservado, disponible y estado (`OK`, `LOW`, `EMPTY`) | 🕓 #4 |
+| Existencias por carril | Stock, reservado, disponible y estado (`OK`, `LOW`, `EMPTY`) | ✅ `GET /api/machines/{machineId}/stock` |
 
 ### Prioridad media (Propuesta B: inventario inteligente)
 
@@ -37,7 +37,7 @@ Estado de cada endpoint:
 | Máquinas | Alta de máquina (muestra el token del ESP32 **una sola vez**), lista, estado en línea, editar, activar o desactivar, rotar clave y ver eventos | ✅ `/api/machines` (ver README) |
 | Productos | Catálogo del dueño: crear, editar, activar o desactivar y borrar (si no está en uso) | ✅ `/api/products` (ver README) |
 | Carriles | Crear, asignar o vaciar producto y precio, capacidad, umbral de aviso, habilitar o deshabilitar y borrar | ✅ `/api/machines/{machineId}/lanes` (ver README) |
-| Recargas | Registrar recarga, ajuste o merma por carril | 🕓 #4 |
+| Recargas | Registrar recarga, ajuste o merma por carril y ver su historial | ✅ `/api/machines/{machineId}/lanes/{laneId}/movements` (ver README) |
 | Devoluciones | Pagos por devolver (`PENDING`), a revisar (`REVIEW`) y hechos (`DONE`); registrar devolución con su clave SPEI | 🕓 #9 |
 | Notificaciones | Activar avisos por correo o Telegram | 🕓 #11 |
 
