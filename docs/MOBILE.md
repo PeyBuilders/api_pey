@@ -1,0 +1,176 @@
+# Requerimientos de la app móvil
+
+Qué necesita la app móvil para trabajar con el backend de la máquina expendedora con CoDi.
+
+La app es el **panel del dueño** y la **vista de solo lectura del jurado**. No cobra, no habla con Pey y no habla con la máquina: todo pasa por esta API.
+
+```
+App móvil  ──HTTPS──►  API (este repo)  ──►  Pey (CoDi)
+                            ▲
+                            └── Máquina (ESP32)
+```
+
+Estado de cada endpoint:
+
+- ✅ **Disponible:** ya existe y está probado.
+- 🕓 **Planeado:** ruta propuesta según el issue indicado. El contrato JSON final se publica al cerrar el issue.
+
+---
+
+## 1. Pantallas y funciones
+
+### Prioridad alta (núcleo)
+
+| Pantalla | Qué hace | Endpoints |
+|---|---|---|
+| Registro | Nombre, segundo nombre (opcional), apellido, segundo apellido (opcional), email y contraseña | ✅ `POST /api/auth/register` |
+| Inicio de sesión | Email y contraseña | ✅ `POST /api/auth/login` |
+| Perfil | Ver y editar nombre y apellidos; cambiar email; eliminar cuenta | ✅ `GET /api/auth/me`, `PUT /api/peoples/me`, `PUT /api/users/me`, `DELETE /api/peoples/me` |
+| Ventas de hoy | Total de intentos, ventas pagadas, ingresos, entregadas, fallidas y vencidas por máquina | 🕓 #10 |
+| Detalle de ventas | Lista con carril, producto, monto, estado y horas (pagada y entregada) | 🕓 #10 |
+| Existencias por carril | Stock, reservado, disponible y estado (`OK`, `LOW`, `EMPTY`) | 🕓 #4 |
+
+### Prioridad media (Propuesta B: inventario inteligente)
+
+| Pantalla | Qué hace | Endpoints |
+|---|---|---|
+| Máquinas | Alta de máquina (muestra el token del ESP32 **una sola vez**), lista, estado en línea y desactivar | 🕓 #1 |
+| Productos | Catálogo del dueño: crear, editar y desactivar | 🕓 #2 |
+| Carriles | Asignar producto y precio, capacidad, umbral de aviso, habilitar o deshabilitar | 🕓 #3 |
+| Recargas | Registrar recarga, ajuste o merma por carril | 🕓 #4 |
+| Devoluciones | Pagos por devolver (`PENDING`), a revisar (`REVIEW`) y hechos (`DONE`); registrar devolución con su clave SPEI | 🕓 #9 |
+| Notificaciones | Activar avisos por correo o Telegram | 🕓 #11 |
+
+### Opcional
+
+| Pantalla | Qué hace | Endpoints |
+|---|---|---|
+| Recomendaciones con IA | Sugerencias por hora o por lo más vendido | 🕓 #13 |
+
+### Modo jurado (solo lectura)
+
+Un usuario con acceso de solo lectura a una máquina (`machine_viewers`) ve ventas, existencias y detalle, sin botones de edición. Si intenta modificar algo, la API responde `404`.
+
+---
+
+## 2. Autenticación (importante)
+
+La API **no devuelve tokens en el body**. La sesión viaja en dos cookies `HttpOnly`:
+
+| Cookie | Ruta | Duración | Uso |
+|---|---|---|---|
+| `access_token` | `/` | 15 min | Se envía en todas las peticiones |
+| `refresh_token` | `/api/auth` | 7 días | Solo para renovar la sesión |
+
+En una app nativa no hay navegador que guarde las cookies, así que la app debe:
+
+1. **Usar un cookie jar persistente** que guarde las cookies de `Set-Cookie` y respete su `path` y su `Max-Age`.
+   - Flutter: `dio` + `dio_cookie_manager` + `PersistCookieJar` (de `cookie_jar`).
+   - Android nativo: `OkHttp` + `PersistentCookieJar`.
+   - iOS nativo: `HTTPCookieStorage` (por defecto en `URLSession`).
+2. **Renovar automáticamente:** si una petición responde `401`, llamar `POST /api/auth/refresh` y, si responde `200`, repetir la petición original una sola vez. Si el refresh también da `401`, mandar al login.
+3. **Cerrar sesión** con `POST /api/auth/logout` y limpiar el cookie jar.
+4. **No guardar** contraseñas ni leer las cookies a mano.
+
+El `userId` sale siempre de la sesión. **Nunca** se manda en el body ni en la URL; por eso las rutas del usuario terminan en `/me`.
+
+---
+
+## 3. Endpoints disponibles hoy ✅
+
+Base: `https://<dominio>/api` (local: `http://<ip-de-la-pc>:8080/api`; desde el emulador de Android, `http://10.0.2.2:8080/api`).
+
+### Autenticación — `/api/auth`
+
+```json
+// POST /api/auth/register   → 201 + cookies
+{ "name": "Ana", "secondName": null, "lastName": "López", "secondLastName": null,
+  "email": "ana@correo.com", "password": "minimo8caracteres" }
+
+// POST /api/auth/login      → 200 + cookies
+{ "email": "ana@correo.com", "password": "minimo8caracteres" }
+
+// Respuesta de register, login y GET /api/auth/me
+{ "id": 1, "name": "Ana", "secondName": null, "lastName": "López", "secondLastName": null,
+  "email": "ana@correo.com", "createdAt": "2026-12-07T10:00:00" }
+```
+
+| Método | Ruta | Respuesta |
+|---|---|---|
+| `POST` | `/refresh` | `200` con cookies nuevas, o `401` |
+| `POST` | `/logout` | `204` y borra las cookies |
+| `GET` | `/me` | Usuario de la sesión |
+
+### Persona — `/api/peoples`
+
+| Método | Ruta | Body | Respuesta |
+|---|---|---|---|
+| `GET` | `/me` | — | `{ id, name, secondName, lastName, secondLastName, createdAt }` |
+| `PUT` | `/me` | `{ name, secondName, lastName, secondLastName }` | Igual que `GET` |
+| `DELETE` | `/me` | — | `204`, o `409` si la cuenta tiene ventas o pagos |
+
+### Usuario — `/api/users`
+
+| Método | Ruta | Body | Respuesta |
+|---|---|---|---|
+| `PUT` | `/me` | `{ "email": "nuevo@correo.com" }` | `{ id, email, createdAt }` |
+
+---
+
+## 4. Errores
+
+Todas las respuestas de error tienen la misma forma y el mensaje viene en español, listo para mostrarse:
+
+```json
+{ "status": 400, "message": "Datos inválidos",
+  "errors": { "lastName": "El apellido es obligatorio" },
+  "timestamp": "2026-12-07T16:00:00Z" }
+```
+
+| Código | Qué hacer en la app |
+|---|---|
+| `400` | Mostrar `message` y, si hay `errors`, marcar cada campo |
+| `401` | Intentar refresh; si falla, ir al login |
+| `404` | "No encontrado" (también si el recurso no es tuyo) |
+| `409` | Mostrar `message` (ej. no se puede borrar la cuenta porque tiene ventas) |
+| `502` | Problema con Pey; mostrar `message` y permitir reintentar |
+| `500` | Error genérico |
+
+---
+
+## 5. Reglas para mostrar los datos
+
+- **Dinero:** llega como número decimal (`15.50`). Parsearlo como decimal exacto (`Decimal` en Dart, `BigDecimal` en Kotlin), **nunca** `double` para sumar. Mostrar en MXN con dos decimales.
+- **Fechas:** `createdAt` y similares llegan sin zona (`2026-12-07T10:00:00`) en la hora del servidor (Ciudad de México). Mostrarlas tal cual.
+- **Estados de venta:** `CREATED`, `QR_SHOWN`, `PAID`, `DELIVERED`, `DELIVERY_FAILED`, `EXPIRED`, `PAID_AFTER_EXPIRY`. Sugerencia de texto:
+
+  | Estado | Texto | Color |
+  |---|---|---|
+  | `DELIVERED` | Entregada | Verde |
+  | `PAID` | Pagada, entregando | Azul |
+  | `QR_SHOWN` / `CREATED` | Esperando pago | Gris |
+  | `EXPIRED` | Vencida | Gris |
+  | `DELIVERY_FAILED` | Pagada sin entregar (revisar) | Rojo |
+  | `PAID_AFTER_EXPIRY` | Pago tardío: devolución pendiente | Naranja |
+
+- **Ingresos:** usar el `revenue` que manda la API; ya excluye pagos tardíos, duplicados, con monto distinto y devoluciones. No recalcularlo en la app.
+- **Existencias:** `available` es lo que se puede vender; `stock` es lo físico. El estado `LOW` y `EMPTY` lo calcula la API.
+- **Token de máquina:** al crear una máquina, el token del ESP32 se muestra **una sola vez**. La app debe dejar copiarlo y advertir que no se podrá ver de nuevo.
+
+---
+
+## 6. Requerimientos no funcionales
+
+- **HTTPS** en producción (las cookies van con `Secure`).
+- **Actualización:** en "Ventas de hoy" y "Existencias", refrescar al abrir la pantalla, con pull-to-refresh y cada 10–15 s mientras está visible. No hay WebSockets.
+- **Sin conexión:** mostrar el último dato con un aviso de "sin conexión"; no permitir editar.
+- **Idioma:** español.
+- **Sin secretos en la app:** ninguna clave de Pey, del backend ni del ESP32 vive en el código de la app.
+
+---
+
+## 7. Lo que falta acordar con el backend
+
+- Contrato JSON de cada endpoint 🕓 (se documenta al cerrar su issue).
+- URL pública del backend desplegado (#12).
+- Usuario de prueba para el jurado.

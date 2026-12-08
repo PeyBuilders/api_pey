@@ -82,7 +82,14 @@ El esquema vive en `01_schema.sql`, que es la fuente de verdad. MySQL lo ejecuta
 
 Si cambias `01_schema.sql`, tienes que recrear la base: `docker compose down -v && docker compose up -d --build` (borra los datos).
 
-Al borrar una cuenta (`DELETE /api/peoples/me`) se eliminan en cascada sus wallets, máquinas, productos y ventas. Si tiene pagos entre wallets, la API responde `409` y no borra nada, para no perder historial de otros usuarios.
+Al borrar una cuenta (`DELETE /api/peoples/me`) se eliminan en cascada sus wallets, máquinas, carriles y productos. Si la cuenta tiene **ventas** o **pagos entre wallets**, la API responde `409` y no borra nada: el historial de dinero nunca se borra. Para dar de baja máquinas, productos o carriles se usa `is_active` / `is_enabled`.
+
+Reglas que valida la base de datos:
+
+- Una sola venta activa (`CREATED`, `QR_SHOWN` o `PAID`) por carril.
+- El producto de un carril es del mismo dueño que la máquina, y producto y precio van juntos (triggers).
+- Un producto asignado a un carril no se puede borrar.
+- `v_lane_stock` muestra `stock` (físico), `reserved` (venta activa sin pagar) y `available` (lo que se puede vender).
 
 
 ---

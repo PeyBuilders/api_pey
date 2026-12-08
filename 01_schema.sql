@@ -135,6 +135,9 @@ CREATE TABLE products (
 -- 5. lanes · feature lanes
 --    Un carril = un botón + un servo. El precio vive aquí (etiqueta del carril).
 --    Las existencias NO se guardan: se calculan (vista v_lane_stock).
+--    fk_lanes_product es RESTRICT: un producto asignado a un carril no se
+--    borra (se desactiva con is_active). No se usa SET NULL porque MySQL no
+--    dispara triggers en acciones de FK y quedaría un carril con precio sin producto.
 CREATE TABLE lanes (
   id                  BIGINT        NOT NULL AUTO_INCREMENT,
   machine_id          BIGINT        NOT NULL,
@@ -149,7 +152,7 @@ CREATE TABLE lanes (
   CONSTRAINT uq_lanes_machine_number UNIQUE (machine_id, lane_number),
   KEY idx_lanes_product (product_id),
   CONSTRAINT fk_lanes_machine FOREIGN KEY (machine_id) REFERENCES machines (id) ON DELETE CASCADE,
-  CONSTRAINT fk_lanes_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+  CONSTRAINT fk_lanes_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE RESTRICT,
   CONSTRAINT ck_lanes_number   CHECK (lane_number BETWEEN 1 AND 12),
   CONSTRAINT ck_lanes_capacity CHECK (capacity > 0 AND low_stock_threshold >= 0),
   -- MySQL no deja que product_id esté en un CHECK porque su FK tiene
@@ -214,6 +217,12 @@ CREATE TABLE stock_movements (
 --    CREATED -> QR_SHOWN -> PAID -> DELIVERED
 --    QR_SHOWN -> EXPIRED   |   PAID -> DELIVERY_FAILED
 --    EXPIRED -> PAID_AFTER_EXPIRY
+--    Vencimiento (regla del backend, no de la BD): la venta pasa a EXPIRED
+--      SOLO cuando ya venció su QR, es decir NOW() > codi_charges.expires_at
+--      + margen (unos segundos de tolerancia por el retraso del webhook).
+--      Mientras el QR siga pagable la venta se queda en QR_SHOWN, aunque la
+--      pantalla ya no lo muestre. Así un pago que llega a tiempo nunca cae
+--      como tardío; LATE solo queda para avisos que llegan después del margen.
 --      Pago tardío: Pey confirmó el pago cuando la venta ya había vencido.
 --      NO se suelta el producto (la máquina ya puede estar en otra venta);
 --      el panel lo muestra como devolución pendiente. closed_at conserva la
@@ -225,6 +234,13 @@ CREATE TABLE stock_movements (
 --    paid_at = cuando el backend aceptó el pago y marcó la venta como pagada
 --      (llegada del webhook). La hora que reporta Pey (datePaid) vive en
 --      codi_payments.paid_at; son dos hechos distintos.
+--    Una sola venta activa por carril: active_lane_id solo tiene valor
+--      mientras la venta está en CREATED, QR_SHOWN o PAID, y es UNIQUE. Así
+--      no se cobra dos veces el mismo producto ni se suelta para otro cliente.
+--      Que la máquina entera tenga una sola venta activa lo valida el backend.
+--    Las FKs usan RESTRICT: no se puede borrar un carril o producto que ya
+--      tiene ventas (el historial de dinero no se pierde). Para dar de baja
+--      se usa is_active (products / machines) o is_enabled (lanes).
 CREATE TABLE sales (
   id          BIGINT        NOT NULL AUTO_INCREMENT,
   lane_id     BIGINT        NOT NULL,
@@ -237,13 +253,15 @@ CREATE TABLE sales (
   paid_at     DATETIME(6)   NULL COMMENT 'Cuando el backend aceptó el pago; NULL = sin pagar',
   closed_at   DATETIME(6)   NULL COMMENT 'Se llena al llegar a DELIVERED, DELIVERY_FAILED o EXPIRED (PAID_AFTER_EXPIRY lo conserva)',
   created_at  DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  active_lane_id BIGINT AS (IF(status IN ('CREATED','QR_SHOWN','PAID'), lane_id, NULL)) STORED,
   PRIMARY KEY (id),
+  CONSTRAINT uq_sales_active_lane UNIQUE (active_lane_id),
   KEY idx_sales_lane_status (lane_id, status),
   KEY idx_sales_status_created (status, created_at),
   KEY idx_sales_created (created_at),
   KEY idx_sales_product (product_id),
-  CONSTRAINT fk_sales_lane    FOREIGN KEY (lane_id)    REFERENCES lanes (id)    ON DELETE CASCADE,
-  CONSTRAINT fk_sales_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
+  CONSTRAINT fk_sales_lane    FOREIGN KEY (lane_id)    REFERENCES lanes (id)    ON DELETE RESTRICT,
+  CONSTRAINT fk_sales_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE RESTRICT,
   CONSTRAINT ck_sales_amount  CHECK (amount > 0),
   CONSTRAINT ck_sales_qr CHECK (
     (status = 'CREATED' AND qr_shown_at IS NULL)
@@ -269,8 +287,17 @@ CREATE TABLE sales (
 --        el QR NUNCA vence.
 --      * No hay forma de cancelar un QR: sigue pagable hasta expires_at,
 --        incluso después de pagarse una vez.
---      * Mandar metadata.saleId = sales.id; regresa en el webhook y en las
---        consultas, y liga el pago a la venta aunque el backend se reinicie.
+--      * Mandar metadata.saleId = sales.id. Pey lo regresa dentro de
+--        metadata.externalMetadata (no como metadata.saleId).
+--      * El webhook trae codiQrId = external_id: con eso se liga el pago al
+--        cobro y a la venta, sin depender de la metadata.
+--      * El webhook NO trae amountBreakdown. Al recibirlo, el backend consulta
+--        GET /transaction/{transactionId} (confirma el pago con Pey) y de ahí
+--        toma amountBreakdown.base para codi_payments.amount.
+--    expires_at manda sobre el vencimiento de la venta: el job que pasa
+--    ventas a EXPIRED busca QR_SHOWN con expires_at + margen < NOW()
+--    (por eso el índice idx_cc_expires).
+--    fk_cc_sale es RESTRICT: un cobro (y sus pagos) no se borra con la venta.
 CREATE TABLE codi_charges (
   id          BIGINT       NOT NULL AUTO_INCREMENT,
   sale_id     BIGINT       NOT NULL,
@@ -282,7 +309,7 @@ CREATE TABLE codi_charges (
   CONSTRAINT uq_cc_sale     UNIQUE (sale_id),
   CONSTRAINT uq_cc_external UNIQUE (external_id),
   KEY idx_cc_expires (expires_at),
-  CONSTRAINT fk_cc_sale FOREIGN KEY (sale_id) REFERENCES sales (id) ON DELETE CASCADE
+  CONSTRAINT fk_cc_sale FOREIGN KEY (sale_id) REFERENCES sales (id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- 8b. codi_payments · feature charges
@@ -295,6 +322,12 @@ CREATE TABLE codi_charges (
 --                   No se suelta nada; se debe devolver.
 --       DUPLICATE = pago extra a un QR que ya estaba pagado. No se suelta
 --                   nada; se debe devolver.
+--       AMOUNT_MISMATCH = amount (base) distinto de sales.amount. NO paga la
+--                   venta (su estado no cambia) y no se suelta nada; se
+--                   debe devolver. Se revisa ANTES que los demás casos: un
+--                   monto distinto siempre es AMOUNT_MISMATCH, llegue a
+--                   tiempo, tarde o repetido. Como no es pago principal, el
+--                   QR sigue pudiendo recibir el pago correcto.
 --     Devoluciones: Pey NO tiene endpoint de devoluciones. El dueño devuelve
 --     a mano por SPEI y lo registra en refunded_at / refund_reference.
 --     Un APPLIED solo se devuelve si su venta terminó en DELIVERY_FAILED
@@ -303,15 +336,16 @@ CREATE TABLE codi_payments (
   id               BIGINT        NOT NULL AUTO_INCREMENT,
   codi_charge_id   BIGINT        NOT NULL,
   transaction_id   VARCHAR(40)   NOT NULL COMMENT 'transactionId de Pey (ULID)',
-  amount           DECIMAL(19,2) NOT NULL COMMENT 'amountBreakdown.base: se compara con sales.amount',
-  amount_total     DECIMAL(19,2) NOT NULL COMMENT 'amount de Pey: total que pagó el cliente (incluye fee)',
+  amount           DECIMAL(19,2) NOT NULL COMMENT 'amountBreakdown.base de GET /transaction/{id}: se compara con sales.amount',
+  amount_total     DECIMAL(19,2) NOT NULL COMMENT 'amount de Pey (webhook o GET /transaction): total que pagó el cliente',
   tracking_key     VARCHAR(50)   NULL     COMMENT 'metadata.trackingKey (clave de rastreo); útil para devolver',
   paid_at          DATETIME(6)   NOT NULL COMMENT 'datePaid de Pey (Unix en segundos) convertido',
-  outcome          ENUM('APPLIED','LATE','DUPLICATE') NOT NULL,
+  outcome          ENUM('APPLIED','LATE','DUPLICATE','AMOUNT_MISMATCH') NOT NULL,
   refunded_at      DATETIME(6)   NULL     COMMENT 'Cuando el dueño devolvió el dinero; NULL = no devuelto',
   refund_reference VARCHAR(100)  NULL     COMMENT 'Clave de rastreo SPEI de la devolución o nota del dueño',
   received_at      DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  -- Solo UN pago principal (APPLIED o LATE) por QR; el resto son DUPLICATE.
+  -- Solo UN pago principal (APPLIED o LATE) por QR; el resto son DUPLICATE
+  -- o AMOUNT_MISMATCH (estos no cuentan como principal).
   main_charge_id   BIGINT AS (IF(outcome IN ('APPLIED','LATE'), codi_charge_id, NULL)) STORED,
   PRIMARY KEY (id),
   CONSTRAINT uq_cp_transaction UNIQUE (transaction_id),
@@ -394,8 +428,11 @@ CREATE TABLE ai_recommendations (
 -- PAID_AFTER_EXPIRY tampoco: se pagó, pero el producto nunca salió.
 -- Las alertas (LOW_STOCK / EMPTY) NO se guardan en una tabla: el backend las
 -- emite cuando stock_status cambia de OK a LOW o de LOW a EMPTY tras una venta.
+-- reserved = venta activa que aún no se paga (CREATED / QR_SHOWN); available
+-- es lo que se puede vender. Antes de crear una venta el backend exige available > 0.
 CREATE OR REPLACE VIEW v_lane_stock AS
 SELECT t.*,
+       t.stock - t.reserved AS available,
        CASE WHEN t.stock <= 0 THEN 'EMPTY'
             WHEN t.stock <= t.low_stock_threshold THEN 'LOW'
             ELSE 'OK' END AS stock_status
@@ -406,20 +443,22 @@ FROM (
            COALESCE((SELECT SUM(sm.quantity_delta) FROM stock_movements sm WHERE sm.lane_id = l.id), 0)
            - (SELECT COUNT(*) FROM sales s
                WHERE s.lane_id = l.id AND s.status IN ('PAID','DELIVERED'))
-         AS SIGNED) AS stock
+         AS SIGNED) AS stock,
+         (SELECT COUNT(*) FROM sales s
+           WHERE s.lane_id = l.id AND s.status IN ('CREATED','QR_SHOWN')) AS reserved
   FROM lanes l
   LEFT JOIN products p ON p.id = l.product_id
 ) t;
 
 -- Resumen de pagos por venta (apoyo para las vistas de abajo).
 --   main_refunded:  el pago principal (APPLIED/LATE) ya se devolvió.
---   pending_*:      pagos LATE o DUPLICATE que aún no se devuelven.
+--   pending_*:      pagos LATE, DUPLICATE o AMOUNT_MISMATCH que aún no se devuelven.
 --   refunded_*:     pagos ya devueltos, de cualquier tipo.
 CREATE OR REPLACE VIEW v_sale_payments AS
 SELECT c.sale_id,
        MAX(p.outcome IN ('APPLIED','LATE') AND p.refunded_at IS NOT NULL) AS main_refunded,
-       SUM(p.outcome IN ('LATE','DUPLICATE') AND p.refunded_at IS NULL)  AS pending_count,
-       SUM(CASE WHEN p.outcome IN ('LATE','DUPLICATE') AND p.refunded_at IS NULL
+       SUM(p.outcome IN ('LATE','DUPLICATE','AMOUNT_MISMATCH') AND p.refunded_at IS NULL) AS pending_count,
+       SUM(CASE WHEN p.outcome IN ('LATE','DUPLICATE','AMOUNT_MISMATCH') AND p.refunded_at IS NULL
                 THEN p.amount ELSE 0 END)                                 AS pending_amount,
        SUM(p.refunded_at IS NOT NULL)                                     AS refunded_count,
        SUM(CASE WHEN p.refunded_at IS NOT NULL THEN p.amount ELSE 0 END)  AS refunded_amount
@@ -439,7 +478,7 @@ SELECT l.machine_id,
        SUM(s.status = 'DELIVERY_FAILED')   AS delivery_failed_count,
        SUM(s.status = 'EXPIRED')           AS expired_count,
        SUM(s.status = 'PAID_AFTER_EXPIRY') AS paid_after_expiry_count,
-       -- Pagos tardíos y dobles: el dinero entró pero se debe devolver, por
+       -- Pagos tardíos, dobles y con monto distinto: el dinero entró pero se debe devolver, por
        -- eso NO se suman en revenue; se muestran aparte. Dejan de estar
        -- "pendientes" en cuanto se llena codi_payments.refunded_at.
        COALESCE(SUM(sp.pending_count), 0)   AS pending_refund_count,
@@ -481,7 +520,7 @@ LEFT JOIN codi_payments mp ON mp.codi_charge_id = c.id AND mp.outcome IN ('APPLI
 LEFT JOIN v_sale_payments sp ON sp.sale_id = s.id;
 
 -- Lista para la sección "Devoluciones" del panel: un renglón por pago.
---   PENDING  = LATE o DUPLICATE sin devolver (hay que devolver).
+--   PENDING  = LATE, DUPLICATE o AMOUNT_MISMATCH sin devolver (hay que devolver).
 --   REVIEW   = pago de una venta DELIVERY_FAILED: el dueño revisa si el
 --              producto sí cayó (falla del sensor) o si devuelve.
 --   DONE     = ya devuelto.
@@ -491,12 +530,12 @@ SELECT cp.id AS payment_id, s.id AS sale_id, l.machine_id, l.lane_number,
        cp.transaction_id, cp.tracking_key, cp.paid_at,
        cp.refunded_at, cp.refund_reference,
        CASE WHEN cp.refunded_at IS NOT NULL THEN 'DONE'
-            WHEN cp.outcome IN ('LATE','DUPLICATE') THEN 'PENDING'
+            WHEN cp.outcome IN ('LATE','DUPLICATE','AMOUNT_MISMATCH') THEN 'PENDING'
             ELSE 'REVIEW' END AS refund_status
 FROM codi_payments cp
 JOIN codi_charges c ON c.id = cp.codi_charge_id
 JOIN sales s        ON s.id = c.sale_id
 JOIN lanes l        ON l.id = s.lane_id
-WHERE cp.outcome IN ('LATE','DUPLICATE')
+WHERE cp.outcome IN ('LATE','DUPLICATE','AMOUNT_MISMATCH')
    OR cp.refunded_at IS NOT NULL
    OR (cp.outcome = 'APPLIED' AND s.status = 'DELIVERY_FAILED');
