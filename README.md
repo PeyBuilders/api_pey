@@ -213,8 +213,8 @@ Tu usuario completo (email + nombre) se consulta con `GET /api/auth/me`.
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `` | Registra una máquina y devuelve su `apiKey` **una sola vez** |
-| `GET` | `` | Tus máquinas, con `online` (latido en los últimos 30 s), `firmwareVersion` y `lastSeenAt` |
+| `POST` | `/` | Registra una máquina y devuelve su `apiKey` **una sola vez** |
+| `GET` | `/` | Tus máquinas, con `online` (latido en los últimos 30 s), `firmwareVersion` y `lastSeenAt` |
 | `GET` | `/{id}` | Una máquina |
 | `PUT` | `/{id}` | Cambia nombre y ubicación |
 | `POST` | `/{id}/activate` · `/{id}/deactivate` | Activa o desactiva (desactivada, su clave deja de funcionar) |
@@ -227,6 +227,24 @@ Tu usuario completo (email + nombre) se consulta con `GET /api/auth/me`.
 ```
 
 En la base solo se guarda el SHA-256 de la clave.
+
+### Productos — `/api/products`
+
+Catálogo del dueño: qué es el producto (sin precio ni existencias; eso vive en el carril).
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/` | Crea un producto (nombre único por dueño) |
+| `GET` | `/` | Tus productos, por nombre |
+| `GET` | `/{id}` | Un producto |
+| `PUT` | `/{id}` | Edita nombre, descripción e imagen |
+| `POST` | `/{id}/activate` · `/{id}/deactivate` | Activa o desactiva |
+| `DELETE` | `/{id}` | Borra; si está en un carril o tiene ventas responde `409` (desactívalo) |
+
+```json
+// POST /api/products
+{ "name": "Gomitas", "description": "Bolsa 50 g", "imageUrl": "https://.../gomitas.png" }
+```
 
 ### Dispositivo (ESP32) — `/api/device`
 
@@ -330,6 +348,7 @@ src/main/java/com/pey/api/
     ├── charges/
     ├── machines/
     ├── peoples/
+    ├── products/
     ├── users/
     ├── wallets/
     ├── transactions/
