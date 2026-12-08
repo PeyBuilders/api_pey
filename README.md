@@ -246,6 +246,20 @@ Catálogo del dueño: qué es el producto (sin precio ni existencias; eso vive e
 { "name": "Gomitas", "description": "Bolsa 50 g", "imageUrl": "https://.../gomitas.png" }
 ```
 
+### Carriles — `/api/machines/{machineId}/lanes`
+
+Un carril es un botón + un servo. Aquí vive el precio. Número de carril del 1 al 12, único por máquina.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/` | Crea un carril vacío: `{ "laneNumber": 1, "capacity": 10, "lowStockThreshold": 2 }` (capacidad y umbral opcionales) |
+| `GET` | `/` | Carriles de la máquina con su producto y precio |
+| `PUT` | `/{laneId}` | Cambia capacidad y umbral (el umbral debe ser menor que la capacidad) |
+| `PUT` | `/{laneId}/product` | Asigna producto y precio: `{ "productId": 1, "price": 15.50 }` (producto propio y activo) |
+| `DELETE` | `/{laneId}/product` | Vacía el carril (sin producto ni precio) |
+| `POST` | `/{laneId}/enable` · `/{laneId}/disable` | Habilita o deshabilita |
+| `DELETE` | `/{laneId}` | Borra; si tiene ventas responde `409` (deshabilítalo) |
+
 ### Dispositivo (ESP32) — `/api/device`
 
 Rutas para la máquina física. No usan cookies: se autentican con el header `X-Machine-Key: <apiKey>`. Clave inválida o máquina desactivada → `401`.
@@ -346,6 +360,7 @@ src/main/java/com/pey/api/
 └── features/
     ├── auth/
     ├── charges/
+    ├── lanes/
     ├── machines/
     ├── peoples/
     ├── products/

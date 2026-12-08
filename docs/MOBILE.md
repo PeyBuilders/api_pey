@@ -36,7 +36,7 @@ Estado de cada endpoint:
 |---|---|---|
 | Máquinas | Alta de máquina (muestra el token del ESP32 **una sola vez**), lista, estado en línea, editar, activar o desactivar, rotar clave y ver eventos | ✅ `/api/machines` (ver README) |
 | Productos | Catálogo del dueño: crear, editar, activar o desactivar y borrar (si no está en uso) | ✅ `/api/products` (ver README) |
-| Carriles | Asignar producto y precio, capacidad, umbral de aviso, habilitar o deshabilitar | 🕓 #3 |
+| Carriles | Crear, asignar o vaciar producto y precio, capacidad, umbral de aviso, habilitar o deshabilitar y borrar | ✅ `/api/machines/{machineId}/lanes` (ver README) |
 | Recargas | Registrar recarga, ajuste o merma por carril | 🕓 #4 |
 | Devoluciones | Pagos por devolver (`PENDING`), a revisar (`REVIEW`) y hechos (`DONE`); registrar devolución con su clave SPEI | 🕓 #9 |
 | Notificaciones | Activar avisos por correo o Telegram | 🕓 #11 |
