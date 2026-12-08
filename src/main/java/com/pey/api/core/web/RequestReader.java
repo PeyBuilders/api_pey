@@ -34,6 +34,13 @@ public class RequestReader {
         return body;
     }
 
+    public <T> T optionalBody(ServerRequest request, Class<T> type) throws Exception {
+        if (request.headers().contentLength().orElse(0) == 0) {
+            return null;
+        }
+        return body(request, type);
+    }
+
     public Long pathId(ServerRequest request, String name) {
         try {
             return Long.valueOf(request.pathVariable(name));

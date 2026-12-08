@@ -1,0 +1,145 @@
+package com.pey.api.features.machines.infrastructure.dependencies;
+
+import com.pey.api.core.web.RequestReader;
+import com.pey.api.features.machines.application.services.MachineResponder;
+import com.pey.api.features.machines.application.services.OwnedMachineFinder;
+import com.pey.api.features.machines.application.usecases.ActivateMachine;
+import com.pey.api.features.machines.application.usecases.CreateMachine;
+import com.pey.api.features.machines.application.usecases.DeactivateMachine;
+import com.pey.api.features.machines.application.usecases.GetMachine;
+import com.pey.api.features.machines.application.usecases.GetMachineEvents;
+import com.pey.api.features.machines.application.usecases.GetMyMachines;
+import com.pey.api.features.machines.application.usecases.RecordHeartbeat;
+import com.pey.api.features.machines.application.usecases.ReportMachineEvent;
+import com.pey.api.features.machines.application.usecases.RotateMachineKey;
+import com.pey.api.features.machines.application.usecases.UpdateMachine;
+import com.pey.api.features.machines.domain.gateways.MachineKeyService;
+import com.pey.api.features.machines.domain.repositories.MachineEventRepository;
+import com.pey.api.features.machines.domain.repositories.MachineRepository;
+import com.pey.api.features.machines.domain.repositories.MachineStatusRepository;
+import com.pey.api.features.machines.domain.services.MachineAuthenticator;
+import com.pey.api.features.machines.infrastructure.adapters.MachineEventJpaRepository;
+import com.pey.api.features.machines.infrastructure.adapters.MachineJpaRepository;
+import com.pey.api.features.machines.infrastructure.adapters.MachineStatusJpaRepository;
+import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineEventRepository;
+import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineRepository;
+import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineStatusRepository;
+import com.pey.api.features.machines.infrastructure.adapters.Sha256MachineKeyService;
+import com.pey.api.features.machines.infrastructure.controllers.DeviceController;
+import com.pey.api.features.machines.infrastructure.controllers.MachineController;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
+
+@Configuration
+public class MachineDependencies {
+
+    @Bean
+    public MachineRepository machineRepository(MachineJpaRepository jpaRepository) {
+        return new MySQLMachineRepository(jpaRepository);
+    }
+
+    @Bean
+    public MachineStatusRepository machineStatusRepository(MachineStatusJpaRepository jpaRepository) {
+        return new MySQLMachineStatusRepository(jpaRepository);
+    }
+
+    @Bean
+    public MachineEventRepository machineEventRepository(MachineEventJpaRepository jpaRepository) {
+        return new MySQLMachineEventRepository(jpaRepository);
+    }
+
+    @Bean
+    public MachineKeyService machineKeyService() {
+        return new Sha256MachineKeyService();
+    }
+
+    @Bean
+    public MachineAuthenticator machineAuthenticator(MachineRepository machineRepository, MachineKeyService keyService) {
+        return new MachineAuthenticator(machineRepository, keyService);
+    }
+
+    @Bean
+    public OwnedMachineFinder ownedMachineFinder(MachineRepository machineRepository) {
+        return new OwnedMachineFinder(machineRepository);
+    }
+
+    @Bean
+    public MachineResponder machineResponder(MachineStatusRepository statusRepository, Clock clock) {
+        return new MachineResponder(statusRepository, clock);
+    }
+
+    @Bean
+    public CreateMachine createMachine(MachineRepository machineRepository, MachineKeyService keyService,
+                                       MachineResponder responder) {
+        return new CreateMachine(machineRepository, keyService, responder);
+    }
+
+    @Bean
+    public GetMyMachines getMyMachines(MachineRepository machineRepository, MachineResponder responder) {
+        return new GetMyMachines(machineRepository, responder);
+    }
+
+    @Bean
+    public GetMachine getMachine(OwnedMachineFinder finder, MachineResponder responder) {
+        return new GetMachine(finder, responder);
+    }
+
+    @Bean
+    public UpdateMachine updateMachine(OwnedMachineFinder finder, MachineRepository machineRepository,
+                                       MachineResponder responder) {
+        return new UpdateMachine(finder, machineRepository, responder);
+    }
+
+    @Bean
+    public ActivateMachine activateMachine(OwnedMachineFinder finder, MachineRepository machineRepository,
+                                           MachineResponder responder) {
+        return new ActivateMachine(finder, machineRepository, responder);
+    }
+
+    @Bean
+    public DeactivateMachine deactivateMachine(OwnedMachineFinder finder, MachineRepository machineRepository,
+                                               MachineResponder responder) {
+        return new DeactivateMachine(finder, machineRepository, responder);
+    }
+
+    @Bean
+    public RotateMachineKey rotateMachineKey(OwnedMachineFinder finder, MachineRepository machineRepository,
+                                             MachineKeyService keyService, MachineResponder responder) {
+        return new RotateMachineKey(finder, machineRepository, keyService, responder);
+    }
+
+    @Bean
+    public GetMachineEvents getMachineEvents(OwnedMachineFinder finder, MachineEventRepository eventRepository) {
+        return new GetMachineEvents(finder, eventRepository);
+    }
+
+    @Bean
+    public RecordHeartbeat recordHeartbeat(MachineAuthenticator authenticator, MachineStatusRepository statusRepository,
+                                           MachineEventRepository eventRepository, Clock clock) {
+        return new RecordHeartbeat(authenticator, statusRepository, eventRepository, clock);
+    }
+
+    @Bean
+    public ReportMachineEvent reportMachineEvent(MachineAuthenticator authenticator,
+                                                 MachineEventRepository eventRepository) {
+        return new ReportMachineEvent(authenticator, eventRepository);
+    }
+
+    @Bean
+    public MachineController machineController(CreateMachine createMachine, GetMyMachines getMyMachines,
+                                               GetMachine getMachine, UpdateMachine updateMachine,
+                                               ActivateMachine activateMachine, DeactivateMachine deactivateMachine,
+                                               RotateMachineKey rotateMachineKey, GetMachineEvents getMachineEvents,
+                                               RequestReader reader) {
+        return new MachineController(createMachine, getMyMachines, getMachine, updateMachine, activateMachine,
+                deactivateMachine, rotateMachineKey, getMachineEvents, reader);
+    }
+
+    @Bean
+    public DeviceController deviceController(RecordHeartbeat recordHeartbeat, ReportMachineEvent reportMachineEvent,
+                                             RequestReader reader) {
+        return new DeviceController(recordHeartbeat, reportMachineEvent, reader);
+    }
+}

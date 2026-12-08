@@ -34,7 +34,7 @@ Estado de cada endpoint:
 
 | Pantalla | Qué hace | Endpoints |
 |---|---|---|
-| Máquinas | Alta de máquina (muestra el token del ESP32 **una sola vez**), lista, estado en línea y desactivar | 🕓 #1 |
+| Máquinas | Alta de máquina (muestra el token del ESP32 **una sola vez**), lista, estado en línea, editar, activar o desactivar, rotar clave y ver eventos | ✅ `/api/machines` (ver README) |
 | Productos | Catálogo del dueño: crear, editar y desactivar | 🕓 #2 |
 | Carriles | Asignar producto y precio, capacidad, umbral de aviso, habilitar o deshabilitar | 🕓 #3 |
 | Recargas | Registrar recarga, ajuste o merma por carril | 🕓 #4 |
