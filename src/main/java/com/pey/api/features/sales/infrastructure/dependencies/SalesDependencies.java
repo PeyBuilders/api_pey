@@ -10,7 +10,9 @@ import com.pey.api.features.sales.application.usecases.StartSale;
 import com.pey.api.features.sales.domain.repositories.CodiChargeRepository;
 import com.pey.api.features.sales.domain.repositories.MachineSaleLock;
 import com.pey.api.features.sales.domain.repositories.SaleRepository;
-import com.pey.api.features.sales.infrastructure.adapters.MySQLSalesRepository;
+import com.pey.api.features.sales.infrastructure.adapters.MySQLCodiChargeRepository;
+import com.pey.api.features.sales.infrastructure.adapters.MySQLMachineSaleLock;
+import com.pey.api.features.sales.infrastructure.adapters.MySQLSaleRepository;
 import com.pey.api.features.sales.infrastructure.controllers.SalesDeviceController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,23 +23,18 @@ import java.time.Clock;
 @Configuration
 public class SalesDependencies {
     @Bean
-    public MySQLSalesRepository mySQLSalesRepository(JdbcTemplate jdbcTemplate) {
-        return new MySQLSalesRepository(jdbcTemplate);
+    public SaleRepository saleRepository(JdbcTemplate jdbcTemplate) {
+        return new MySQLSaleRepository(jdbcTemplate);
     }
 
     @Bean
-    public SaleRepository saleRepository(MySQLSalesRepository repository) {
-        return repository;
+    public CodiChargeRepository codiChargeRepository(JdbcTemplate jdbcTemplate) {
+        return new MySQLCodiChargeRepository(jdbcTemplate);
     }
 
     @Bean
-    public CodiChargeRepository codiChargeRepository(MySQLSalesRepository repository) {
-        return repository;
-    }
-
-    @Bean
-    public MachineSaleLock machineSaleLock(MySQLSalesRepository repository) {
-        return repository;
+    public MachineSaleLock machineSaleLock(JdbcTemplate jdbcTemplate) {
+        return new MySQLMachineSaleLock(jdbcTemplate);
     }
 
     @Bean

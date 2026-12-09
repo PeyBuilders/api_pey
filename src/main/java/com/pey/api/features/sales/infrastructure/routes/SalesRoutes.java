@@ -1,6 +1,5 @@
 package com.pey.api.features.sales.infrastructure.routes;
 
-import com.pey.api.core.security.PublicRoutes;
 import com.pey.api.features.sales.infrastructure.controllers.SalesDeviceController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,10 +15,5 @@ public class SalesRoutes {
         return route()
                 .POST("/api/device/sales", controller::start)
                 .build();
-    }
-
-    @Bean
-    public PublicRoutes salesPublicRoutes() {
-        return PublicRoutes.of("/api/device/sales");
     }
 }

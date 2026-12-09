@@ -26,6 +26,8 @@ import java.util.Map;
 
 public class StartSale {
     private static final int QR_EXPIRATION_SECONDS = 360;
+    private static final int CONCEPT_MAX_LENGTH = 40;
+    private static final String CONCEPT_PREFIX = "Venta ";
 
     private final MachineAuthenticator machineAuthenticator;
     private final MachineSaleLock machineSaleLock;
@@ -81,7 +83,7 @@ public class StartSale {
         Sale createdSale = saleRepository.save(Sale.create(lane.getId(), lane.getProductId(), lane.getPrice()));
         CodiQr qr = codiGateway.createQr(
                 createdSale.amount(),
-                "Venta " + stock.getProductName(),
+                concept(stock.getProductName()),
                 QR_EXPIRATION_SECONDS,
                 Map.of("saleId", createdSale.id().toString())
         );
@@ -91,5 +93,10 @@ public class StartSale {
         codiChargeRepository.save(new CodiCharge(createdSale.id(), qr.id(), qr.qrString(), qr.expiresAt()));
 
         return new StartSaleResponse(createdSale.id(), qr.qrString(), qr.expiresAt());
+    }
+
+    private String concept(String productName) {
+        String concept = CONCEPT_PREFIX + productName.trim();
+        return concept.length() <= CONCEPT_MAX_LENGTH ? concept : concept.substring(0, CONCEPT_MAX_LENGTH).trim();
     }
 }

@@ -1,10 +1,6 @@
 package com.pey.api.features.sales.infrastructure.adapters;
 
-import com.pey.api.features.sales.domain.entities.CodiCharge;
 import com.pey.api.features.sales.domain.entities.Sale;
-import com.pey.api.features.sales.domain.entities.SaleStatus;
-import com.pey.api.features.sales.domain.repositories.CodiChargeRepository;
-import com.pey.api.features.sales.domain.repositories.MachineSaleLock;
 import com.pey.api.features.sales.domain.repositories.SaleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,13 +13,9 @@ import java.sql.Timestamp;
 import java.util.Objects;
 
 @RequiredArgsConstructor
-public class MySQLSalesRepository implements SaleRepository, CodiChargeRepository, MachineSaleLock {
-    private final JdbcTemplate jdbcTemplate;
+public class MySQLSaleRepository implements SaleRepository {
 
-    @Override
-    public void lock(Long machineId) {
-        jdbcTemplate.queryForObject("SELECT id FROM machines WHERE id = ? FOR UPDATE", Long.class, machineId);
-    }
+    private final JdbcTemplate jdbcTemplate;
 
     @Override
     public boolean existsActiveByMachineId(Long machineId) {
@@ -64,14 +56,5 @@ public class MySQLSalesRepository implements SaleRepository, CodiChargeRepositor
                 """, sale.status().name(), sale.qrShownAt() == null ? null : Timestamp.valueOf(sale.qrShownAt()),
                 sale.id());
         return sale;
-    }
-
-    @Override
-    public CodiCharge save(CodiCharge charge) {
-        jdbcTemplate.update("""
-                INSERT INTO codi_charges (sale_id, external_id, qr_content, expires_at)
-                VALUES (?, ?, ?, ?)
-                """, charge.saleId(), charge.externalId(), charge.qrContent(), Timestamp.valueOf(charge.expiresAt()));
-        return charge;
     }
 }
