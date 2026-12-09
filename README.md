@@ -288,6 +288,16 @@ Rutas para la máquina física. No usan cookies: se autentican con el header `X-
 |---|---|---|
 | `POST` | `/heartbeat` | Latido; body opcional `{ "firmwareVersion": "1.0.0" }` → `204` |
 | `POST` | `/events` | `{ "type": "SERVO_ERROR", "message": "..." }` → `201`. Tipos: `BOOT`, `ONLINE`, `OFFLINE`, `WIFI_RECONNECT`, `SERVO_ERROR`, `SENSOR_ERROR`, `OTHER` |
+| `POST` | `/sales` | Inicia una venta por número de carril, genera el QR CoDi y devuelve `saleId`, `qrString` y `expiresAt` → `201` |
+
+Para iniciar una venta desde el ESP32:
+
+```json
+// POST /api/device/sales (header X-Machine-Key)
+{ "laneNumber": 1 }
+```
+
+La máquina solo puede tener una venta activa a la vez. El backend valida que el carril esté habilitado y tenga existencias disponibles, conserva el precio vigente como importe de la venta y crea el QR CoDi con vencimiento de 360 segundos. Si Pey falla, la transacción se revierte y no queda una venta activa colgada.
 
 ### Cobros — `/api/charges`
 
