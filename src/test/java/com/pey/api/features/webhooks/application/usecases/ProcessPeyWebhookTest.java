@@ -3,17 +3,14 @@ package com.pey.api.features.webhooks.application.usecases;
 import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.features.charges.domain.entities.CodiTransaction;
 import com.pey.api.features.charges.domain.gateways.CodiGateway;
-import com.pey.api.features.charges.domain.gateways.WebhookSignatureVerifier;
-import com.pey.api.features.webhooks.application.dto.PeyPaymentNotification;
+import com.pey.api.features.webhooks.application.dto.request.PeyWebhookRequest;
 import com.pey.api.features.webhooks.domain.entities.PaymentOutcome;
 import com.pey.api.features.webhooks.domain.entities.SalePayment;
 import com.pey.api.features.webhooks.domain.repositories.PeyWebhookRepository;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -21,16 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ProcessPeyWebhookTest {
-    private static final Clock CLOCK = Clock.fixed(
-            LocalDateTime.of(2026, 12, 9, 12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
-
     @Test
     void unMontoDistintoNoMarcaLaVentaComoPagada() {
         FakeRepository repository = new FakeRepository("QR_SHOWN", new BigDecimal("15.00"));
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("20.00"));
 
-        useCase.receive("evt-1", "1796817600", "signature", "{}");
-        useCase.processStored("evt-1", notification());
+        useCase.execute("evt-1", notification());
 
         assertEquals(PaymentOutcome.AMOUNT_MISMATCH, repository.outcome);
         assertNull(repository.appliedOutcome);
@@ -42,8 +35,7 @@ class ProcessPeyWebhookTest {
         FakeRepository repository = new FakeRepository("EXPIRED", new BigDecimal("15.00"));
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
 
-        useCase.receive("evt-2", "1796817600", "signature", "{}");
-        useCase.processStored("evt-2", notification());
+        useCase.execute("evt-2", notification());
 
         assertEquals(PaymentOutcome.LATE, repository.outcome);
         assertEquals(PaymentOutcome.LATE, repository.appliedOutcome);
@@ -54,17 +46,15 @@ class ProcessPeyWebhookTest {
         FakeRepository repository = new FakeRepository("QR_SHOWN", new BigDecimal("15.00"));
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
 
-        useCase.receive("evt-3", "1796817600", "signature", "{}");
-        useCase.processStored("evt-3", notification());
-        useCase.receive("evt-3", "1796817600", "signature", "{}");
-        useCase.processStored("evt-3", notification());
+        repository.eventStatus = "RECEIVED";
+        useCase.execute("evt-3", notification());
+        useCase.execute("evt-3", notification());
 
         assertEquals(1, repository.paymentWrites);
         assertEquals(PaymentOutcome.APPLIED, repository.outcome);
     }
 
     private ProcessPeyWebhook createUseCase(FakeRepository repository, BigDecimal confirmedAmount) {
-        WebhookSignatureVerifier verifier = (id, timestamp, signature, body) -> true;
         CodiGateway gateway = new CodiGateway() {
             @Override
             public com.pey.api.features.charges.domain.entities.CodiQr createQr(
@@ -83,11 +73,11 @@ class ProcessPeyWebhookTest {
                 return action.get();
             }
         };
-        return new ProcessPeyWebhook(verifier, gateway, repository, transactions, CLOCK);
+        return new ProcessPeyWebhook(gateway, repository, transactions);
     }
 
-    private PeyPaymentNotification notification() {
-        return new PeyPaymentNotification("codi.qr.payment_received", "txn-1", "qr-1",
+    private PeyWebhookRequest notification() {
+        return new PeyWebhookRequest("codi.qr.payment_received", "txn-1", "qr-1",
                 LocalDateTime.of(2026, 12, 9, 11, 59), null);
     }
 

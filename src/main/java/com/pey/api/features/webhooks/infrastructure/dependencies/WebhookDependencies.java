@@ -5,6 +5,7 @@ import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.features.charges.domain.gateways.CodiGateway;
 import com.pey.api.features.charges.domain.gateways.WebhookSignatureVerifier;
 import com.pey.api.features.webhooks.application.usecases.ProcessPeyWebhook;
+import com.pey.api.features.webhooks.application.usecases.ReceivePeyWebhook;
 import com.pey.api.features.webhooks.domain.repositories.PeyWebhookRepository;
 import com.pey.api.features.webhooks.infrastructure.adapters.MySQLPeyWebhookRepository;
 import com.pey.api.features.webhooks.infrastructure.controllers.PeyWebhookController;
@@ -29,14 +30,22 @@ public class WebhookDependencies {
     }
 
     @Bean
-    public ProcessPeyWebhook processPeyWebhook(
+    public ReceivePeyWebhook receivePeyWebhook(
             WebhookSignatureVerifier signatureVerifier,
-            CodiGateway codiGateway,
             PeyWebhookRepository repository,
             TransactionRunner transactionRunner,
             Clock clock
     ) {
-        return new ProcessPeyWebhook(signatureVerifier, codiGateway, repository, transactionRunner, clock);
+        return new ReceivePeyWebhook(signatureVerifier, repository, transactionRunner, clock);
+    }
+
+    @Bean
+    public ProcessPeyWebhook processPeyWebhook(
+            CodiGateway codiGateway,
+            PeyWebhookRepository repository,
+            TransactionRunner transactionRunner
+    ) {
+        return new ProcessPeyWebhook(codiGateway, repository, transactionRunner);
     }
 
     @Bean
@@ -52,10 +61,11 @@ public class WebhookDependencies {
 
     @Bean
     public PeyWebhookController peyWebhookController(
+            ReceivePeyWebhook receivePeyWebhook,
             ProcessPeyWebhook processPeyWebhook,
             ObjectMapper objectMapper,
             TaskExecutor webhookTaskExecutor
     ) {
-        return new PeyWebhookController(processPeyWebhook, objectMapper, webhookTaskExecutor);
+        return new PeyWebhookController(receivePeyWebhook, processPeyWebhook, objectMapper, webhookTaskExecutor);
     }
 }

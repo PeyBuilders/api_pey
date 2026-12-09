@@ -1,57 +1,34 @@
 package com.pey.api.features.webhooks.application.usecases;
 
-import com.pey.api.core.exception.UnauthorizedException;
 import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.features.charges.domain.entities.CodiTransaction;
 import com.pey.api.features.charges.domain.gateways.CodiGateway;
-import com.pey.api.features.charges.domain.gateways.WebhookSignatureVerifier;
-import com.pey.api.features.webhooks.application.dto.PeyPaymentNotification;
+import com.pey.api.features.webhooks.application.dto.request.PeyWebhookRequest;
 import com.pey.api.features.webhooks.domain.entities.PaymentOutcome;
 import com.pey.api.features.webhooks.domain.entities.SalePayment;
 import com.pey.api.features.webhooks.domain.repositories.PeyWebhookRepository;
 
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 public class ProcessPeyWebhook {
     private static final String PAYMENT_RECEIVED = "codi.qr.payment_received";
 
-    private final WebhookSignatureVerifier signatureVerifier;
     private final CodiGateway codiGateway;
     private final PeyWebhookRepository repository;
     private final TransactionRunner transactionRunner;
-    private final Clock clock;
 
     public ProcessPeyWebhook(
-            WebhookSignatureVerifier signatureVerifier,
             CodiGateway codiGateway,
             PeyWebhookRepository repository,
-            TransactionRunner transactionRunner,
-            Clock clock
+            TransactionRunner transactionRunner
     ) {
-        this.signatureVerifier = signatureVerifier;
         this.codiGateway = codiGateway;
         this.repository = repository;
         this.transactionRunner = transactionRunner;
-        this.clock = clock;
     }
 
-    public void receive(String eventId, String timestamp, String signature, String rawBody) {
-        long sentAt = parseTimestamp(timestamp);
-        if (!signatureVerifier.isValid(eventId, timestamp, signature, rawBody)) {
-            repository.saveRejected(eventId, sentAt, signature, rawBody);
-            throw new UnauthorizedException("La firma del webhook de Pey no es válida");
-        }
-
-        transactionRunner.run(() -> {
-            repository.saveReceived(eventId, sentAt, signature, rawBody);
-            return null;
-        });
-    }
-
-    public void processStored(String eventId, PeyPaymentNotification notification) {
+    public void execute(String eventId, PeyWebhookRequest notification) {
         transactionRunner.run(() -> {
             if (repository.lockEventForProcessing(eventId)) {
                 process(eventId, notification);
@@ -60,7 +37,7 @@ public class ProcessPeyWebhook {
         });
     }
 
-    private void process(String eventId, PeyPaymentNotification notification) {
+    private void process(String eventId, PeyWebhookRequest notification) {
         if (notification == null || !PAYMENT_RECEIVED.equals(notification.type())
                 || isBlank(notification.transactionId()) || isBlank(notification.codiQrId())
                 || notification.paidAt() == null) {
@@ -76,7 +53,8 @@ public class ProcessPeyWebhook {
 
         repository.linkEventToCharge(eventId, chargeId.get());
         Optional<CodiTransaction> confirmed = codiGateway.findTransaction(notification.transactionId());
-        if (confirmed.isEmpty() || !confirmed.get().isPaid()) {
+        if (confirmed.isEmpty() || !confirmed.get().isPaid()
+                || !notification.transactionId().equals(confirmed.get().id())) {
             repository.completeEvent(eventId, "IGNORED", "Pey no confirmó la transacción como pagada");
             return;
         }
@@ -116,14 +94,6 @@ public class ProcessPeyWebhook {
             repository.applyPayment(sale.saleId(), outcome);
         }
         repository.completeEvent(eventId, "PROCESSED", null);
-    }
-
-    private long parseTimestamp(String timestamp) {
-        try {
-            return Long.parseLong(timestamp);
-        } catch (NumberFormatException | NullPointerException exception) {
-            return clock.instant().getEpochSecond();
-        }
     }
 
     private boolean isBlank(String value) {

@@ -2,8 +2,9 @@ package com.pey.api.features.webhooks.infrastructure.controllers;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.pey.api.features.webhooks.application.dto.PeyPaymentNotification;
+import com.pey.api.features.webhooks.application.dto.request.PeyWebhookRequest;
 import com.pey.api.features.webhooks.application.usecases.ProcessPeyWebhook;
+import com.pey.api.features.webhooks.application.usecases.ReceivePeyWebhook;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.http.HttpStatus;
@@ -16,6 +17,7 @@ import java.time.ZoneOffset;
 
 @RequiredArgsConstructor
 public class PeyWebhookController {
+    private final ReceivePeyWebhook receivePeyWebhook;
     private final ProcessPeyWebhook processPeyWebhook;
     private final ObjectMapper objectMapper;
     private final TaskExecutor taskExecutor;
@@ -23,19 +25,19 @@ public class PeyWebhookController {
     public ServerResponse receive(ServerRequest request) throws Exception {
         String rawBody = request.body(String.class);
         String eventId = request.headers().firstHeader("webhook-id");
-        PeyPaymentNotification notification = parseBody(rawBody);
+        PeyWebhookRequest notification = parseBody(rawBody);
 
-        processPeyWebhook.receive(
+        receivePeyWebhook.execute(
                 eventId,
                 request.headers().firstHeader("webhook-timestamp"),
                 request.headers().firstHeader("webhook-signature"),
                 rawBody
         );
-        taskExecutor.execute(() -> processPeyWebhook.processStored(eventId, notification));
+        taskExecutor.execute(() -> processPeyWebhook.execute(eventId, notification));
         return ServerResponse.status(HttpStatus.ACCEPTED).build();
     }
 
-    private PeyPaymentNotification parseBody(String rawBody) {
+    private PeyWebhookRequest parseBody(String rawBody) {
         try {
             JsonNode root = objectMapper.readTree(rawBody);
             JsonNode data = root == null ? null : root.path("data");
@@ -45,7 +47,7 @@ public class PeyWebhookController {
         }
     }
 
-    private PeyPaymentNotification parseNotification(JsonNode root, JsonNode data) {
+    private PeyWebhookRequest parseNotification(JsonNode root, JsonNode data) {
         if (root == null || data == null || data.isMissingNode() || data.isNull()) {
             return null;
         }
@@ -54,7 +56,7 @@ public class PeyWebhookController {
         String codiQrId = text(data, "codiQrId");
         String trackingKey = text(data.path("metadata"), "trackingKey");
         LocalDateTime paidAt = parsePaidAt(data.get("datePaid"));
-        return new PeyPaymentNotification(type, transactionId, codiQrId, paidAt, trackingKey);
+        return new PeyWebhookRequest(type, transactionId, codiQrId, paidAt, trackingKey);
     }
 
     private LocalDateTime parsePaidAt(JsonNode value) {
