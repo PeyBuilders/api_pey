@@ -288,6 +288,46 @@ Rutas para la máquina física. No usan cookies: se autentican con el header `X-
 |---|---|---|
 | `POST` | `/heartbeat` | Latido; body opcional `{ "firmwareVersion": "1.0.0" }` → `204` |
 | `POST` | `/events` | `{ "type": "SERVO_ERROR", "message": "..." }` → `201`. Tipos: `BOOT`, `ONLINE`, `OFFLINE`, `WIFI_RECONNECT`, `SERVO_ERROR`, `SENSOR_ERROR`, `OTHER` |
+| `POST` | `/sales` | Inicia una venta por número de carril, genera el QR CoDi y devuelve `saleId`, `qrString` y `expiresAt` → `201` |
+| `GET` | `/sales/active` | Consulta la venta pagada pendiente de entrega; actualiza el heartbeat → `200` |
+| `POST` | `/sales/confirm-delivery` | Confirma la entrega o falla del sensor infrarrojo → `200` |
+
+Para iniciar una venta desde el ESP32:
+
+```json
+// POST /api/device/sales (header X-Machine-Key)
+{ "laneNumber": 1 }
+```
+
+La máquina solo puede tener una venta activa a la vez. El backend valida que el carril esté habilitado y tenga existencias disponibles, conserva el precio vigente como importe de la venta y crea el QR CoDi con vencimiento de 360 segundos. Si Pey falla, la transacción se revierte y no queda una venta activa colgada.
+
+La consulta se realiza cada 2 segundos. Si no hay una venta pagada pendiente, la respuesta es:
+
+```json
+{ "sale": null }
+```
+
+Cuando hay una venta pendiente:
+
+```json
+{
+  "sale": {
+    "saleId": 123,
+    "status": "PAID",
+    "laneNumber": 2
+  }
+}
+```
+
+El ESP32 debe usar `saleId` como identificador idempotente: mientras no confirme el resultado, la misma venta puede aparecer en consultas consecutivas. No debe activar el servo más de una vez para el mismo `saleId`.
+
+Después de accionar el mecanismo, confirma el resultado:
+
+```json
+{ "saleId": 123, "delivered": true }
+```
+
+`delivered: true` marca la venta como `DELIVERED` (el sensor detectó la caída); `false` la marca como `DELIVERY_FAILED`. Una confirmación repetida con el mismo resultado es idempotente. Una venta de otra máquina o que ya no esté pendiente no se puede confirmar.
 
 ### Cobros — `/api/charges`
 
@@ -301,6 +341,12 @@ Rutas para la máquina física. No usan cookies: se autentican con el header `X-
 ```
 
 El QR siempre se crea con `expiration = 360` (el mínimo de Pey; con 0 nunca vence). Pey no tiene sandbox: usa montos pequeños. Si Pey falla o no hay `PEY_API_KEY`, responde `502`.
+
+### Webhook de Pey — `/api/webhooks/pey`
+
+Ruta pública para recibir eventos firmados de Pey. Se valida la firma Standard Webhooks sobre el body crudo con `webhook-id`, `webhook-timestamp` y `webhook-signature`. Devuelve `202` después de guardar el evento; la confirmación con `GET /transaction/{transactionId}` se procesa en segundo plano. Una firma inválida responde `401`.
+
+Los reenvíos del mismo `webhook-id` son idempotentes. El pago se registra en `codi_payments`: un monto base distinto no modifica la venta (`AMOUNT_MISMATCH`), un pago posterior al vencimiento cambia la venta a `PAID_AFTER_EXPIRY` (`LATE`), y los pagos posteriores a uno principal quedan como `DUPLICATE`.
 
 ### Wallets — `/api/wallets`
 
@@ -386,6 +432,7 @@ src/main/java/com/pey/api/
     ├── peoples/
     ├── products/
     ├── users/
+    ├── webhooks/
     ├── wallets/
     ├── transactions/
     └── payments/

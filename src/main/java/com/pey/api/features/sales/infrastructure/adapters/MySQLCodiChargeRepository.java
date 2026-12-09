@@ -1,0 +1,23 @@
+package com.pey.api.features.sales.infrastructure.adapters;
+
+import com.pey.api.features.sales.domain.entities.CodiCharge;
+import com.pey.api.features.sales.domain.repositories.CodiChargeRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.sql.Timestamp;
+
+@RequiredArgsConstructor
+public class MySQLCodiChargeRepository implements CodiChargeRepository {
+
+    private final JdbcTemplate jdbcTemplate;
+
+    @Override
+    public CodiCharge save(CodiCharge charge) {
+        jdbcTemplate.update("""
+                INSERT INTO codi_charges (sale_id, external_id, qr_content, expires_at)
+                VALUES (?, ?, ?, ?)
+                """, charge.saleId(), charge.externalId(), charge.qrContent(), Timestamp.valueOf(charge.expiresAt()));
+        return charge;
+    }
+}
