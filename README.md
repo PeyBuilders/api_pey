@@ -46,6 +46,8 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `PEY_BASE_URL` | URL base de la API de Pey | `https://api.pey.mx` |
    | `PEY_API_KEY` | API key de Pey (portal.mipey.mx → Desarrollador). Sin ella, los cobros responden `502` | — |
    | `PEY_WEBHOOK_SECRET` | Secreto de los webhooks de Pey (se muestra una sola vez al crearlo) | — |
+   | `SALES_EXPIRATION_MARGIN_SECONDS` | Tolerancia en segundos después de `expires_at` antes de vencer una venta o marcar un pago como tardío | `15` |
+   | `SALES_EXPIRATION_POLL_INTERVAL` | Cada cuántos milisegundos se revisan las ventas por vencer | `5000` |
 
 > `.env` está en `.gitignore`. Nunca lo subas al repositorio; sube solo `.env.example`.
 
@@ -348,6 +350,12 @@ Ruta pública para recibir eventos firmados de Pey. Se valida la firma Standard 
 
 Los reenvíos del mismo `webhook-id` son idempotentes. El pago se registra en `codi_payments`: un monto base distinto no modifica la venta (`AMOUNT_MISMATCH`), un pago posterior al vencimiento cambia la venta a `PAID_AFTER_EXPIRY` (`LATE`), y los pagos posteriores a uno principal quedan como `DUPLICATE`.
 
+### Vencimiento de ventas
+
+Un proceso programado revisa cada 5 segundos las ventas `QR_SHOWN` y solo las marca `EXPIRED` cuando `codi_charges.expires_at` más el margen de tolerancia ya quedó atrás. La transición actualiza `closed_at` en la misma operación y libera la reserva de inventario. La máquina puede dejar de mostrar el QR antes: eso no cambia el estado de la venta, que sigue activa hasta que el QR vence en Pey.
+
+El margen es el mismo que usa el webhook para decidir si un pago llegó a tiempo (`APPLIED`) o tarde (`LATE`). Corre en su propio hilo, separado del reintento de webhooks.
+
 ### Wallets — `/api/wallets`
 
 | Método | Ruta | Descripción |
@@ -431,6 +439,8 @@ src/main/java/com/pey/api/
     ├── machines/
     ├── peoples/
     ├── products/
+    ├── refunds/
+    ├── sales/
     ├── users/
     ├── webhooks/
     ├── wallets/
