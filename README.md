@@ -46,6 +46,8 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `PEY_BASE_URL` | URL base de la API de Pey | `https://api.pey.mx` |
    | `PEY_API_KEY` | API key de Pey (portal.mipey.mx → Desarrollador). Sin ella, los cobros responden `502` | — |
    | `PEY_WEBHOOK_SECRET` | Secreto de los webhooks de Pey (se muestra una sola vez al crearlo) | — |
+   | `SALES_EXPIRATION_MARGIN_SECONDS` | Tolerancia en segundos después de `expires_at` antes de vencer una venta o marcar un pago como tardío | `15` |
+   | `SALES_EXPIRATION_POLL_INTERVAL` | Cada cuántos milisegundos se revisan las ventas por vencer | `5000` |
 
 > `.env` está en `.gitignore`. Nunca lo subas al repositorio; sube solo `.env.example`.
 
@@ -288,6 +290,46 @@ Rutas para la máquina física. No usan cookies: se autentican con el header `X-
 |---|---|---|
 | `POST` | `/heartbeat` | Latido; body opcional `{ "firmwareVersion": "1.0.0" }` → `204` |
 | `POST` | `/events` | `{ "type": "SERVO_ERROR", "message": "..." }` → `201`. Tipos: `BOOT`, `ONLINE`, `OFFLINE`, `WIFI_RECONNECT`, `SERVO_ERROR`, `SENSOR_ERROR`, `OTHER` |
+| `POST` | `/sales` | Inicia una venta por número de carril, genera el QR CoDi y devuelve `saleId`, `qrString` y `expiresAt` → `201` |
+| `GET` | `/sales/active` | Consulta la venta pagada pendiente de entrega; actualiza el heartbeat → `200` |
+| `POST` | `/sales/confirm-delivery` | Confirma la entrega o falla del sensor infrarrojo → `200` |
+
+Para iniciar una venta desde el ESP32:
+
+```json
+// POST /api/device/sales (header X-Machine-Key)
+{ "laneNumber": 1 }
+```
+
+La máquina solo puede tener una venta activa a la vez. El backend valida que el carril esté habilitado y tenga existencias disponibles, conserva el precio vigente como importe de la venta y crea el QR CoDi con vencimiento de 360 segundos. Si Pey falla, la transacción se revierte y no queda una venta activa colgada.
+
+La consulta se realiza cada 2 segundos. Si no hay una venta pagada pendiente, la respuesta es:
+
+```json
+{ "sale": null }
+```
+
+Cuando hay una venta pendiente:
+
+```json
+{
+  "sale": {
+    "saleId": 123,
+    "status": "PAID",
+    "laneNumber": 2
+  }
+}
+```
+
+El ESP32 debe usar `saleId` como identificador idempotente: mientras no confirme el resultado, la misma venta puede aparecer en consultas consecutivas. No debe activar el servo más de una vez para el mismo `saleId`.
+
+Después de accionar el mecanismo, confirma el resultado:
+
+```json
+{ "saleId": 123, "delivered": true }
+```
+
+`delivered: true` marca la venta como `DELIVERED` (el sensor detectó la caída); `false` la marca como `DELIVERY_FAILED`. Una confirmación repetida con el mismo resultado es idempotente. Una venta de otra máquina o que ya no esté pendiente no se puede confirmar.
 
 ### Cobros — `/api/charges`
 
@@ -301,6 +343,18 @@ Rutas para la máquina física. No usan cookies: se autentican con el header `X-
 ```
 
 El QR siempre se crea con `expiration = 360` (el mínimo de Pey; con 0 nunca vence). Pey no tiene sandbox: usa montos pequeños. Si Pey falla o no hay `PEY_API_KEY`, responde `502`.
+
+### Webhook de Pey — `/api/webhooks/pey`
+
+Ruta pública para recibir eventos firmados de Pey. Se valida la firma Standard Webhooks sobre el body crudo con `webhook-id`, `webhook-timestamp` y `webhook-signature`. Devuelve `202` después de guardar el evento; la confirmación con `GET /transaction/{transactionId}` se procesa en segundo plano. Una firma inválida responde `401`.
+
+Los reenvíos del mismo `webhook-id` son idempotentes. El pago se registra en `codi_payments`: un monto base distinto no modifica la venta (`AMOUNT_MISMATCH`), un pago posterior al vencimiento cambia la venta a `PAID_AFTER_EXPIRY` (`LATE`), y los pagos posteriores a uno principal quedan como `DUPLICATE`.
+
+### Vencimiento de ventas
+
+Un proceso programado revisa cada 5 segundos las ventas `QR_SHOWN` y solo las marca `EXPIRED` cuando `codi_charges.expires_at` más el margen de tolerancia ya quedó atrás. La transición actualiza `closed_at` en la misma operación y libera la reserva de inventario. La máquina puede dejar de mostrar el QR antes: eso no cambia el estado de la venta, que sigue activa hasta que el QR vence en Pey.
+
+El margen es el mismo que usa el webhook para decidir si un pago llegó a tiempo (`APPLIED`) o tarde (`LATE`). Corre en su propio hilo, separado del reintento de webhooks.
 
 ### Wallets — `/api/wallets`
 
@@ -385,7 +439,10 @@ src/main/java/com/pey/api/
     ├── machines/
     ├── peoples/
     ├── products/
+    ├── refunds/
+    ├── sales/
     ├── users/
+    ├── webhooks/
     ├── wallets/
     ├── transactions/
     └── payments/
