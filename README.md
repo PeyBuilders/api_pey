@@ -48,6 +48,8 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `PEY_WEBHOOK_SECRET` | Secreto de los webhooks de Pey (se muestra una sola vez al crearlo) | — |
    | `SALES_EXPIRATION_MARGIN_SECONDS` | Tolerancia en segundos después de `expires_at` antes de vencer una venta o marcar un pago como tardío | `15` |
    | `SALES_EXPIRATION_POLL_INTERVAL` | Cada cuántos milisegundos se revisan las ventas por vencer | `5000` |
+| `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
+| `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
 
 > `.env` está en `.gitignore`. Nunca lo subas al repositorio; sube solo `.env.example`.
 
@@ -356,6 +358,23 @@ Un proceso programado revisa cada 5 segundos las ventas `QR_SHOWN` y solo las ma
 
 El margen es el mismo que usa el webhook para decidir si un pago llegó a tiempo (`APPLIED`) o tarde (`LATE`). Corre en su propio hilo, separado del reintento de webhooks.
 
+### Avisos de inventario — `/api/notifications`
+
+El dueño recibe un mensaje de Telegram cuando un carril de sus máquinas cruza un umbral o hay una devolución por hacer. El `userId` sale siempre del token.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/api/notifications/settings` | Ajustes de avisos del usuario: `{ "notifyEmail", "telegramChatId" }` |
+| `PUT` | `/api/notifications/settings` | Guarda `{ "notifyEmail": true, "telegramChatId": "123456789" }`. `telegramChatId` es numérico (los grupos llevan `-`); `null` o `""` lo quita |
+| `POST` | `/api/notifications/test` | Manda un aviso de prueba. Responde `{ "sent", "detail" }` |
+
+Un proceso programado revisa cada 15 segundos la vista `v_lane_stock` y las devoluciones pendientes (`v_refunds`) y avisa de:
+
+- `LOW_STOCK` y `EMPTY`: una sola vez cada vez que el carril empeora de nivel. Si se recarga y vuelve a bajar, avisa de nuevo.
+- `REFUND_PENDING`: una vez por cada pago `LATE`, `DUPLICATE` o `AMOUNT_MISMATCH` sin devolver.
+
+Lo ya avisado se guarda en la base de datos (`alert_lane_state` y `alert_refund_notified`), así que reiniciar la API no repite avisos ni pierde los que ocurrieron mientras estuvo apagada. Si Telegram falla de forma pasajera (error del servidor, límite de uso o sin conexión) el aviso se reintenta en la siguiente revisión. Si Telegram rechaza el chat, o el usuario no configuró uno, el aviso solo queda en el log. `notifyEmail` se guarda, pero todavía no se envía ningún correo.
+
 ### Wallets — `/api/wallets`
 
 | Método | Ruta | Descripción |
@@ -437,6 +456,7 @@ src/main/java/com/pey/api/
     ├── inventory/
     ├── lanes/
     ├── machines/
+    ├── notifications/
     ├── peoples/
     ├── products/
     ├── refunds/
