@@ -1,6 +1,6 @@
 package com.pey.api.features.webhooks.infrastructure.dependencies;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.features.charges.domain.gateways.CodiGateway;
 import com.pey.api.features.charges.domain.gateways.WebhookSignatureVerifier;

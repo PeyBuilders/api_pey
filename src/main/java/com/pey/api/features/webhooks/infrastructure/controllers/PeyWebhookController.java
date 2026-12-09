@@ -1,7 +1,7 @@
 package com.pey.api.features.webhooks.infrastructure.controllers;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.pey.api.features.webhooks.application.dto.request.PeyWebhookRequest;
 import com.pey.api.features.webhooks.application.usecases.ProcessPeyWebhook;
 import com.pey.api.features.webhooks.application.usecases.ReceivePeyWebhook;
