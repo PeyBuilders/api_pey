@@ -287,7 +287,38 @@ Rutas para la máquina física. No usan cookies: se autentican con el header `X-
 | Método | Ruta | Descripción |
 |---|---|---|
 | `POST` | `/heartbeat` | Latido; body opcional `{ "firmwareVersion": "1.0.0" }` → `204` |
-| `POST` | `/events` | `{ "type": "SERVO_ERROR", "message": "..." }` → `201`. Tipos: `BOOT`, `ONLINE`, `OFFLINE`, `WIFI_RECONNECT`, `SERVO_ERROR`, `SENSOR_ERROR`, `OTHER` |
+| `POST` | `/events` | Reporta eventos del dispositivo → `201` |
+| `GET` | `/sales/active` | Consulta la venta pagada pendiente de entrega; actualiza el heartbeat → `200` |
+| `POST` | `/sales/confirm-delivery` | Confirma la entrega o falla del sensor infrarrojo → `200` |
+
+La consulta se realiza cada 2 segundos. Si no hay una venta pagada pendiente, la respuesta es:
+
+```json
+{ "sale": null }
+```
+
+Cuando hay una venta pendiente:
+
+```json
+{
+  "sale": {
+    "saleId": 123,
+    "status": "PAID",
+    "laneNumber": 2
+  }
+}
+```
+
+El ESP32 debe usar `saleId` como identificador idempotente: mientras no confirme el resultado, la misma venta puede aparecer en consultas consecutivas. No debe activar el servo más de una vez para el mismo `saleId`.
+
+Después de accionar el mecanismo, confirma el resultado:
+
+```json
+{ "saleId": 123, "delivered": true }
+```
+
+`delivered: true` marca la venta como `DELIVERED` (el sensor detectó la caída); `false` la marca como `DELIVERY_FAILED`. Una confirmación repetida con el mismo resultado es idempotente. Una venta de otra máquina o que ya no esté pendiente no se puede confirmar.
+
 
 ### Cobros — `/api/charges`
 

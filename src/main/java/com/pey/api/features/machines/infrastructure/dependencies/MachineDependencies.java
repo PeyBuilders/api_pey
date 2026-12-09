@@ -1,11 +1,14 @@
 package com.pey.api.features.machines.infrastructure.dependencies;
 
+import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.core.web.RequestReader;
 import com.pey.api.features.machines.application.services.MachineResponder;
 import com.pey.api.features.machines.application.services.OwnedMachineFinder;
 import com.pey.api.features.machines.application.usecases.ActivateMachine;
+import com.pey.api.features.machines.application.usecases.ConfirmMachineSaleDelivery;
 import com.pey.api.features.machines.application.usecases.CreateMachine;
 import com.pey.api.features.machines.application.usecases.DeactivateMachine;
+import com.pey.api.features.machines.application.usecases.GetActiveMachineSale;
 import com.pey.api.features.machines.application.usecases.GetMachine;
 import com.pey.api.features.machines.application.usecases.GetMachineEvents;
 import com.pey.api.features.machines.application.usecases.GetMyMachines;
@@ -16,25 +19,28 @@ import com.pey.api.features.machines.application.usecases.UpdateMachine;
 import com.pey.api.features.machines.domain.gateways.MachineKeyService;
 import com.pey.api.features.machines.domain.repositories.MachineEventRepository;
 import com.pey.api.features.machines.domain.repositories.MachineRepository;
+import com.pey.api.features.machines.domain.repositories.MachineSaleRepository;
 import com.pey.api.features.machines.domain.repositories.MachineStatusRepository;
 import com.pey.api.features.machines.domain.services.MachineAuthenticator;
 import com.pey.api.features.machines.infrastructure.adapters.MachineEventJpaRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MachineJpaRepository;
+import com.pey.api.features.machines.infrastructure.adapters.MachineSaleRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MachineStatusJpaRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineEventRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineRepository;
+import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineSaleRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineStatusRepository;
 import com.pey.api.features.machines.infrastructure.adapters.Sha256MachineKeyService;
 import com.pey.api.features.machines.infrastructure.controllers.DeviceController;
 import com.pey.api.features.machines.infrastructure.controllers.MachineController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Clock;
 
 @Configuration
 public class MachineDependencies {
-
     @Bean
     public MachineRepository machineRepository(MachineJpaRepository jpaRepository) {
         return new MySQLMachineRepository(jpaRepository);
@@ -48,6 +54,11 @@ public class MachineDependencies {
     @Bean
     public MachineEventRepository machineEventRepository(MachineEventJpaRepository jpaRepository) {
         return new MySQLMachineEventRepository(jpaRepository);
+    }
+
+    @Bean
+    public MachineSaleRepository machineSaleRepository(JdbcTemplate jdbcTemplate) {
+        return new MySQLMachineSaleRepository(jdbcTemplate);
     }
 
     @Bean
@@ -122,6 +133,25 @@ public class MachineDependencies {
     }
 
     @Bean
+    public GetActiveMachineSale getActiveMachineSale(
+            MachineAuthenticator authenticator,
+            RecordHeartbeat recordHeartbeat,
+            MachineSaleRepository saleRepository
+    ) {
+        return new GetActiveMachineSale(authenticator, recordHeartbeat, saleRepository);
+    }
+
+    @Bean
+    public ConfirmMachineSaleDelivery confirmMachineSaleDelivery(
+            MachineAuthenticator authenticator,
+            MachineSaleRepository saleRepository,
+            TransactionRunner transactionRunner,
+            Clock clock
+    ) {
+        return new ConfirmMachineSaleDelivery(authenticator, saleRepository, transactionRunner, clock);
+    }
+
+    @Bean
     public ReportMachineEvent reportMachineEvent(MachineAuthenticator authenticator,
                                                  MachineEventRepository eventRepository) {
         return new ReportMachineEvent(authenticator, eventRepository);
@@ -138,8 +168,14 @@ public class MachineDependencies {
     }
 
     @Bean
-    public DeviceController deviceController(RecordHeartbeat recordHeartbeat, ReportMachineEvent reportMachineEvent,
-                                             RequestReader reader) {
-        return new DeviceController(recordHeartbeat, reportMachineEvent, reader);
+    public DeviceController deviceController(
+            RecordHeartbeat recordHeartbeat,
+            ReportMachineEvent reportMachineEvent,
+            GetActiveMachineSale getActiveMachineSale,
+            ConfirmMachineSaleDelivery confirmMachineSaleDelivery,
+            RequestReader reader
+    ) {
+        return new DeviceController(recordHeartbeat, reportMachineEvent, getActiveMachineSale,
+                confirmMachineSaleDelivery, reader);
     }
 }

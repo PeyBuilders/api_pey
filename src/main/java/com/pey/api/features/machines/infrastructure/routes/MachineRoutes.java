@@ -12,7 +12,6 @@ import static org.springframework.web.servlet.function.RouterFunctions.route;
 
 @Configuration
 public class MachineRoutes {
-
     public static final String DEVICE_BASE = "/api/device";
 
     @Bean
@@ -35,7 +34,9 @@ public class MachineRoutes {
         return route()
                 .path(DEVICE_BASE, r -> r
                         .POST("/heartbeat", controller::heartbeat)
-                        .POST("/events", controller::reportEvent))
+                        .POST("/events", controller::reportEvent)
+                        .GET("/sales/active", controller::getActiveSale)
+                        .POST("/sales/confirm-delivery", controller::confirmSaleDelivery))
                 .build();
     }
 
