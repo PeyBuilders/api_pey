@@ -13,6 +13,8 @@ public final class MachineMapper {
         entity.setUserId(machine.getUserId());
         entity.setName(machine.getName());
         entity.setLocationName(machine.getLocationName());
+        entity.setLatitude(machine.getLatitude());
+        entity.setLongitude(machine.getLongitude());
         entity.setApiKeyHash(machine.getApiKeyHash());
         entity.setActive(machine.isActive());
         entity.setCreatedAt(machine.getCreatedAt());
@@ -25,6 +27,8 @@ public final class MachineMapper {
                 .userId(entity.getUserId())
                 .name(entity.getName())
                 .locationName(entity.getLocationName())
+                .latitude(entity.getLatitude())
+                .longitude(entity.getLongitude())
                 .apiKeyHash(entity.getApiKeyHash())
                 .active(entity.isActive())
                 .createdAt(entity.getCreatedAt())
