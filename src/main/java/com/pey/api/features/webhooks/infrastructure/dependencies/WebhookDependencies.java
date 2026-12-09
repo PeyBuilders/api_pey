@@ -16,6 +16,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 
 @Configuration
 public class WebhookDependencies {
@@ -43,9 +45,10 @@ public class WebhookDependencies {
     public ProcessPeyWebhook processPeyWebhook(
             CodiGateway codiGateway,
             PeyWebhookRepository repository,
-            TransactionRunner transactionRunner
+            TransactionRunner transactionRunner,
+            @Value("${app.sales.expiration.margin-seconds:15}") long marginSeconds
     ) {
-        return new ProcessPeyWebhook(codiGateway, repository, transactionRunner);
+        return new ProcessPeyWebhook(codiGateway, repository, transactionRunner, Duration.ofSeconds(marginSeconds));
     }
 
     @Bean

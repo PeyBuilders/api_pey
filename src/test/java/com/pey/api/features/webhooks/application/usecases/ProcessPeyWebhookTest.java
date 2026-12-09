@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -49,7 +50,7 @@ class ProcessPeyWebhookTest {
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
 
         repository.eventStatus = "RECEIVED";
-        useCase.execute("evt-2", notification());
+        useCase.execute("evt-2", notification(LocalDateTime.of(2026, 12, 9, 12, 1)));
 
         assertEquals(PaymentOutcome.LATE, repository.outcome);
         assertEquals(PaymentOutcome.LATE, repository.appliedOutcome);
@@ -87,12 +88,15 @@ class ProcessPeyWebhookTest {
                 return action.get();
             }
         };
-        return new ProcessPeyWebhook(gateway, repository, transactions);
+        return new ProcessPeyWebhook(gateway, repository, transactions, Duration.ofSeconds(15));
     }
 
     private PeyWebhookRequest notification() {
-        return new PeyWebhookRequest("codi.qr.payment_received", "txn-1", "qr-1",
-                LocalDateTime.of(2026, 12, 9, 11, 59), null);
+        return notification(LocalDateTime.of(2026, 12, 9, 11, 59));
+    }
+
+    private PeyWebhookRequest notification(LocalDateTime paidAt) {
+        return new PeyWebhookRequest("codi.qr.payment_received", "txn-1", "qr-1", paidAt, null);
     }
 
     private static class FakeRepository implements PeyWebhookRepository {
@@ -138,7 +142,7 @@ class ProcessPeyWebhookTest {
 
         @Override
         public Optional<SalePayment> lockSaleByChargeId(Long chargeId) {
-            return Optional.of(new SalePayment(20L, chargeId, saleAmount, saleStatus));
+            return Optional.of(new SalePayment(20L, chargeId, saleAmount, saleStatus, LocalDateTime.of(2026, 12, 9, 12, 0)));
         }
 
         @Override
@@ -155,7 +159,7 @@ class ProcessPeyWebhookTest {
         }
 
         @Override
-        public void applyPayment(Long saleId, PaymentOutcome paymentOutcome) {
+        public void applyPayment(Long saleId, PaymentOutcome paymentOutcome, LocalDateTime closedAt) {
             appliedOutcome = paymentOutcome;
         }
 

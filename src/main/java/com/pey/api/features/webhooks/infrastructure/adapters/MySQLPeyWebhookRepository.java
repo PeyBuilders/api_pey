@@ -62,14 +62,15 @@ public class MySQLPeyWebhookRepository implements PeyWebhookRepository {
     @Override
     public Optional<SalePayment> lockSaleByChargeId(Long chargeId) {
         return jdbcTemplate.query("""
-                SELECT s.id, s.amount, s.status
+                SELECT s.id, s.amount, s.status, c.expires_at
                 FROM sales s
                 INNER JOIN codi_charges c ON c.sale_id = s.id
                 WHERE c.id = ?
                 FOR UPDATE
                 """, result -> result.next()
                 ? Optional.of(new SalePayment(result.getLong("id"), chargeId,
-                    result.getBigDecimal("amount"), result.getString("status")))
+                    result.getBigDecimal("amount"), result.getString("status"),
+                    result.getTimestamp("expires_at").toLocalDateTime()))
                 : Optional.empty(), chargeId);
     }
 
@@ -96,11 +97,16 @@ public class MySQLPeyWebhookRepository implements PeyWebhookRepository {
     }
 
     @Override
-    public void applyPayment(Long saleId, PaymentOutcome outcome) {
-        String status = outcome == PaymentOutcome.LATE ? "PAID_AFTER_EXPIRY" : "PAID";
+    public void applyPayment(Long saleId, PaymentOutcome outcome, LocalDateTime closedAt) {
+        if (outcome == PaymentOutcome.LATE) {
+            jdbcTemplate.update("""
+                    UPDATE sales SET status = 'PAID_AFTER_EXPIRY', paid_at = NOW(6), closed_at = ? WHERE id = ?
+                    """, Timestamp.valueOf(closedAt), saleId);
+            return;
+        }
         jdbcTemplate.update("""
-                UPDATE sales SET status = ?, paid_at = NOW(6) WHERE id = ?
-                """, status, saleId);
+                UPDATE sales SET status = 'PAID', paid_at = NOW(6), closed_at = NULL WHERE id = ?
+                """, saleId);
     }
 
     @Override

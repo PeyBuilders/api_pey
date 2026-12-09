@@ -10,6 +10,8 @@ import com.pey.api.features.webhooks.domain.repositories.PeyWebhookRepository;
 
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.time.Duration;
+import java.time.LocalDateTime;
 
 public class ProcessPeyWebhook {
     private static final String PAYMENT_RECEIVED = "codi.qr.payment_received";
@@ -17,15 +19,18 @@ public class ProcessPeyWebhook {
     private final CodiGateway codiGateway;
     private final PeyWebhookRepository repository;
     private final TransactionRunner transactionRunner;
+    private final Duration expirationMargin;
 
     public ProcessPeyWebhook(
             CodiGateway codiGateway,
             PeyWebhookRepository repository,
-            TransactionRunner transactionRunner
+            TransactionRunner transactionRunner,
+            Duration expirationMargin
     ) {
         this.codiGateway = codiGateway;
         this.repository = repository;
         this.transactionRunner = transactionRunner;
+        this.expirationMargin = expirationMargin;
     }
 
     public void execute(String eventId, PeyWebhookRequest notification) {
@@ -71,10 +76,10 @@ public class ProcessPeyWebhook {
             outcome = PaymentOutcome.AMOUNT_MISMATCH;
         } else if (repository.hasMainPayment(chargeId.get())) {
             outcome = PaymentOutcome.DUPLICATE;
-        } else if ("EXPIRED".equals(sale.saleStatus())) {
-            outcome = PaymentOutcome.LATE;
-        } else if ("QR_SHOWN".equals(sale.saleStatus())) {
-            outcome = PaymentOutcome.APPLIED;
+        } else if ("EXPIRED".equals(sale.saleStatus()) || "QR_SHOWN".equals(sale.saleStatus())) {
+            LocalDateTime expirationDeadline = sale.expiresAt().plus(expirationMargin);
+            outcome = notification.paidAt().isAfter(expirationDeadline)
+                    ? PaymentOutcome.LATE : PaymentOutcome.APPLIED;
         } else {
             outcome = PaymentOutcome.DUPLICATE;
         }
@@ -91,7 +96,9 @@ public class ProcessPeyWebhook {
         }
 
         if (outcome == PaymentOutcome.APPLIED || outcome == PaymentOutcome.LATE) {
-            repository.applyPayment(sale.saleId(), outcome);
+            LocalDateTime closedAt = outcome == PaymentOutcome.LATE
+                    ? sale.expiresAt().plus(expirationMargin) : null;
+            repository.applyPayment(sale.saleId(), outcome, closedAt);
         }
         repository.completeEvent(eventId, "PROCESSED", null);
     }
