@@ -539,3 +539,26 @@ JOIN lanes l        ON l.id = s.lane_id
 WHERE cp.outcome IN ('LATE','DUPLICATE','AMOUNT_MISMATCH')
    OR cp.refunded_at IS NOT NULL
    OR (cp.outcome = 'APPLIED' AND s.status = 'DELIVERY_FAILED');
+
+-- =====================================================================
+-- ESTADO DE LOS AVISOS · feature notifications
+--   Guardan lo ya avisado para no repetir ni perder avisos al reiniciar la API.
+-- =====================================================================
+
+-- alert_lane_state: último nivel de stock visto por carril (OK / LOW / EMPTY).
+CREATE TABLE alert_lane_state (
+  lane_id      BIGINT      NOT NULL,
+  stock_status VARCHAR(10) NOT NULL,
+  updated_at   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (lane_id),
+  CONSTRAINT chk_als_status CHECK (stock_status IN ('OK','LOW','EMPTY')),
+  CONSTRAINT fk_als_lane FOREIGN KEY (lane_id) REFERENCES lanes (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- alert_refund_notified: pagos con devolución pendiente que ya se avisaron.
+CREATE TABLE alert_refund_notified (
+  payment_id  BIGINT      NOT NULL,
+  notified_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (payment_id),
+  CONSTRAINT fk_arn_payment FOREIGN KEY (payment_id) REFERENCES codi_payments (id) ON DELETE CASCADE
+) ENGINE=InnoDB;
