@@ -31,8 +31,8 @@ public class MySQLPeyWebhookRepository implements PeyWebhookRepository {
                 INSERT IGNORE INTO webhook_events
                     (external_event_id, webhook_timestamp, webhook_signature, raw_body, signature_valid,
                      processing_status, error_message, processed_at)
-                VALUES (?, ?, ?, ?, 0, 'REJECTED', 'Firma inválida', NOW(6))
-                """, eventId, timestamp, signature, rawBody);
+                VALUES (NULL, ?, ?, ?, 0, 'REJECTED', 'Firma inválida', NOW(6))
+                """, timestamp, signature, rawBody);
     }
 
     @Override

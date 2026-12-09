@@ -31,6 +31,18 @@ class ProcessPeyWebhookTest {
     }
 
     @Test
+    void unPagoConMontoCorrectoMarcaLaVentaComoPagada() {
+        FakeRepository repository = new FakeRepository("QR_SHOWN", new BigDecimal("15.00"));
+        ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
+
+        repository.eventStatus = "RECEIVED";
+        useCase.execute("evt-applied", notification());
+
+        assertEquals(PaymentOutcome.APPLIED, repository.outcome);
+        assertEquals(PaymentOutcome.APPLIED, repository.appliedOutcome);
+    }
+
+    @Test
     void unPagoPosteriorAlVencimientoSeClasificaComoTardio() {
         FakeRepository repository = new FakeRepository("EXPIRED", new BigDecimal("15.00"));
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
