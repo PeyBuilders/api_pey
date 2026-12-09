@@ -20,7 +20,7 @@ class GetActiveMachineSaleTest {
 
     @Test
     void devuelveVentaPagadaYCarrilYActualizaHeartbeat() {
-        when(authenticator.authenticate("machine-key")).thenReturn(Machine.register(8L, "M1", null, "hash"));
+        when(authenticator.authenticate("machine-key")).thenReturn(Machine.builder().id(8L).userId(1L).name("M1").apiKeyHash("hash").active(true).build());
         when(repository.findPendingByMachineId(8L))
                 .thenReturn(Optional.of(new PendingMachineSale(42L, 3, "PAID")));
 
@@ -35,7 +35,7 @@ class GetActiveMachineSaleTest {
 
     @Test
     void devuelveVentaNulaCuandoNoHayEntregasPendientes() {
-        when(authenticator.authenticate("machine-key")).thenReturn(Machine.register(8L, "M1", null, "hash"));
+        when(authenticator.authenticate("machine-key")).thenReturn(Machine.builder().id(8L).userId(1L).name("M1").apiKeyHash("hash").active(true).build());
         when(repository.findPendingByMachineId(8L)).thenReturn(Optional.empty());
 
         var response = useCase.execute("machine-key");

@@ -34,7 +34,7 @@ class ConfirmMachineSaleDeliveryTest {
 
     @Test
     void confirmaEntregaDetectadaPorElSensor() {
-        when(authenticator.authenticate("machine-key")).thenReturn(Machine.register(1L, "M1", null, "hash"));
+        when(authenticator.authenticate("machine-key")).thenReturn(Machine.builder().id(1L).userId(1L).name("M1").apiKeyHash("hash").active(true).build());
         when(repository.confirmDelivery(eq(1L), eq(15L), eq(true), any()))
                 .thenReturn(SaleDeliveryConfirmation.CONFIRMED);
 
@@ -47,7 +47,7 @@ class ConfirmMachineSaleDeliveryTest {
 
     @Test
     void confirmaFallaCuandoElSensorNoDetectaLaCaida() {
-        when(authenticator.authenticate("machine-key")).thenReturn(Machine.register(1L, "M1", null, "hash"));
+        when(authenticator.authenticate("machine-key")).thenReturn(Machine.builder().id(1L).userId(1L).name("M1").apiKeyHash("hash").active(true).build());
         when(repository.confirmDelivery(eq(1L), eq(15L), eq(false), any()))
                 .thenReturn(SaleDeliveryConfirmation.CONFIRMED);
 
@@ -58,7 +58,7 @@ class ConfirmMachineSaleDeliveryTest {
 
     @Test
     void rechazaVentasQueNoPertenecenALaMaquina() {
-        when(authenticator.authenticate("machine-key")).thenReturn(Machine.register(1L, "M1", null, "hash"));
+        when(authenticator.authenticate("machine-key")).thenReturn(Machine.builder().id(1L).userId(1L).name("M1").apiKeyHash("hash").active(true).build());
         when(repository.confirmDelivery(eq(1L), eq(99L), anyBoolean(), any()))
                 .thenReturn(SaleDeliveryConfirmation.NOT_AVAILABLE);
 
@@ -68,7 +68,7 @@ class ConfirmMachineSaleDeliveryTest {
 
     @Test
     void unaConfirmacionRepetidaEsIdempotente() {
-        when(authenticator.authenticate("machine-key")).thenReturn(Machine.register(1L, "M1", null, "hash"));
+        when(authenticator.authenticate("machine-key")).thenReturn(Machine.builder().id(1L).userId(1L).name("M1").apiKeyHash("hash").active(true).build());
         when(repository.confirmDelivery(eq(1L), eq(15L), eq(true), any()))
                 .thenReturn(SaleDeliveryConfirmation.ALREADY_CONFIRMED);
 
