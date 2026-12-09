@@ -13,6 +13,7 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
@@ -34,6 +35,12 @@ public class MachineJpaEntity {
 
     @Column(name = "location_name", length = 150)
     private String locationName;
+
+    @Column(precision = 9, scale = 6)
+    private BigDecimal latitude;
+
+    @Column(precision = 9, scale = 6)
+    private BigDecimal longitude;
 
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "api_key_hash", nullable = false, length = 64, unique = true)

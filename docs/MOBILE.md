@@ -117,6 +117,18 @@ Base: `https://<dominio>/api` (local: `http://<ip-de-la-pc>:8080/api`; desde el 
 
 ---
 
+### Ubicación de las máquinas
+
+| Método | Ruta | Notas |
+|---|---|---|
+| `PUT` | `/api/machines/{id}` | `{ "name", "locationName", "latitude", "longitude" }`. Solo el dueño. Las coordenadas son opcionales, van juntas y se redondean a 6 decimales; si no se envían, se conservan |
+| `GET` | `/api/machines` | Cada máquina trae `latitude`, `longitude` y `online` |
+| `GET` | `/api/dashboard/machines` | Dueño y jurado: `{ id, name, locationName, active, role, latitude, longitude, online }` |
+
+Sin ubicar, `latitude` y `longitude` llegan en `null`. `online` significa latido en los últimos 30 s. `name` es obligatorio en el `PUT` y `locationName` se borra si no se envía.
+
+---
+
 ## 4. Errores
 
 Todas las respuestas de error tienen la misma forma y el mensaje viene en español, listo para mostrarse:

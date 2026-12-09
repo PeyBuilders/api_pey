@@ -19,6 +19,7 @@ import com.pey.api.features.dashboard.infrastructure.controllers.DashboardContro
 import com.pey.api.features.dashboard.infrastructure.controllers.MachineViewerController;
 import com.pey.api.features.inventory.domain.repositories.LaneStockRepository;
 import com.pey.api.features.machines.domain.repositories.MachineRepository;
+import com.pey.api.features.machines.domain.repositories.MachineStatusRepository;
 import com.pey.api.features.users.domain.repositories.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -46,8 +47,9 @@ public class DashboardDependencies {
 
     @Bean
     public GetDashboardMachines getDashboardMachines(MachineRepository machineRepository,
-                                                     MachineViewerRepository viewerRepository) {
-        return new GetDashboardMachines(machineRepository, viewerRepository);
+                                                     MachineViewerRepository viewerRepository,
+                                                     MachineStatusRepository statusRepository, Clock clock) {
+        return new GetDashboardMachines(machineRepository, viewerRepository, statusRepository, clock);
     }
 
     @Bean

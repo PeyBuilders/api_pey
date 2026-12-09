@@ -6,6 +6,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 @Getter
@@ -13,10 +15,14 @@ import java.time.LocalDateTime;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class Machine {
 
+    private static final int COORDINATE_DECIMALS = 6;
+
     private Long id;
     private Long userId;
     private String name;
     private String locationName;
+    private BigDecimal latitude;
+    private BigDecimal longitude;
     private String apiKeyHash;
     private boolean active;
     private LocalDateTime createdAt;
@@ -44,6 +50,14 @@ public class Machine {
     public void rename(String name, String locationName) {
         this.name = name.trim();
         this.locationName = blankToNull(locationName);
+    }
+
+    public void locate(BigDecimal latitude, BigDecimal longitude) {
+        if (latitude == null || longitude == null) {
+            return;
+        }
+        this.latitude = latitude.setScale(COORDINATE_DECIMALS, RoundingMode.HALF_UP);
+        this.longitude = longitude.setScale(COORDINATE_DECIMALS, RoundingMode.HALF_UP);
     }
 
     public void rotateKey(String apiKeyHash) {

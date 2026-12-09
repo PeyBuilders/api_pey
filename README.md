@@ -220,7 +220,7 @@ Tu usuario completo (email + nombre) se consulta con `GET /api/auth/me`.
 | `POST` | `/` | Registra una máquina y devuelve su `apiKey` **una sola vez** |
 | `GET` | `/` | Tus máquinas, con `online` (latido en los últimos 30 s), `firmwareVersion` y `lastSeenAt` |
 | `GET` | `/{id}` | Una máquina |
-| `PUT` | `/{id}` | Cambia nombre y ubicación |
+| `PUT` | `/{id}` | Cambia nombre, ubicación y coordenadas |
 | `POST` | `/{id}/activate` · `/{id}/deactivate` | Activa o desactiva (desactivada, su clave deja de funcionar) |
 | `POST` | `/{id}/rotate-key` | Genera una clave nueva; la anterior deja de servir |
 | `GET` | `/{id}/events` | Últimos 50 eventos del dispositivo |
@@ -230,7 +230,27 @@ Tu usuario completo (email + nombre) se consulta con `GET /api/auth/me`.
 { "name": "Expendedora 1", "locationName": "Cafetería" }
 ```
 
+```json
+// PUT /api/machines/{id}
+{ "name": "Expendedora 1", "locationName": "Cafetería", "latitude": 19.432608, "longitude": -99.133209 }
+```
+
+`latitude` y `longitude` son opcionales y van juntas (con una sola, o fuera de rango, responde `400`). Se redondean a 6 decimales y, si no se envían, se conservan las guardadas. `GET /api/machines` y `GET /api/dashboard/machines` las devuelven (`null` si la máquina no está ubicada); el panel incluye además `online`.
+
 En la base solo se guarda el SHA-256 de la clave.
+
+Si tu base ya existe, agrega las columnas sin borrar el volumen:
+
+```sql
+ALTER TABLE machines
+  ADD COLUMN latitude  DECIMAL(9,6) NULL AFTER location_name,
+  ADD COLUMN longitude DECIMAL(9,6) NULL AFTER latitude,
+  ADD CONSTRAINT ck_machines_location CHECK (
+    (latitude IS NULL AND longitude IS NULL)
+    OR (latitude IS NOT NULL AND longitude IS NOT NULL
+        AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
+  );
+```
 
 ### Productos — `/api/products`
 

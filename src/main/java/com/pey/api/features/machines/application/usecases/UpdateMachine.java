@@ -23,6 +23,7 @@ public class UpdateMachine {
             throw new MachineNameTakenException();
         }
         machine.rename(name, request.locationName());
+        machine.locate(request.latitude(), request.longitude());
         return responder.one(machineRepository.save(machine));
     }
 }

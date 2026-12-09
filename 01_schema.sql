@@ -85,13 +85,20 @@ CREATE TABLE machines (
   user_id          BIGINT       NOT NULL,
   name             VARCHAR(100) NOT NULL,
   location_name    VARCHAR(150) NULL,
+  latitude         DECIMAL(9,6) NULL,
+  longitude        DECIMAL(9,6) NULL,
   api_key_hash     CHAR(64)     NOT NULL,
   is_active        TINYINT(1)   NOT NULL DEFAULT 1,
   created_at       DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   PRIMARY KEY (id),
   CONSTRAINT uq_machines_api_key  UNIQUE (api_key_hash),
   CONSTRAINT uq_machines_user_name UNIQUE (user_id, name),
-  CONSTRAINT fk_machines_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+  CONSTRAINT fk_machines_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT ck_machines_location CHECK (
+    (latitude IS NULL AND longitude IS NULL)
+    OR (latitude IS NOT NULL AND longitude IS NOT NULL
+        AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
+  )
 ) ENGINE=InnoDB;
 
 -- 2b. machine_status · feature machines
