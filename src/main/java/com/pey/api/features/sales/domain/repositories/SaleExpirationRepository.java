@@ -1,4 +1,4 @@
-package com.pey.api.features.sales_expiration.domain.repositories;
+package com.pey.api.features.sales.domain.repositories;
 
 import java.time.LocalDateTime;
 

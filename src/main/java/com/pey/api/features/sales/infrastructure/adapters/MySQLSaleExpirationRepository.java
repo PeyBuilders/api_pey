@@ -1,6 +1,6 @@
-package com.pey.api.features.sales_expiration.infrastructure.adapters;
+package com.pey.api.features.sales.infrastructure.adapters;
 
-import com.pey.api.features.sales_expiration.domain.repositories.SaleExpirationRepository;
+import com.pey.api.features.sales.domain.repositories.SaleExpirationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 

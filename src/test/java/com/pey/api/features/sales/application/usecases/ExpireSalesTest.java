@@ -1,7 +1,7 @@
-package com.pey.api.features.sales_expiration.application.usecases;
+package com.pey.api.features.sales.application.usecases;
 
 import com.pey.api.core.transaction.TransactionRunner;
-import com.pey.api.features.sales_expiration.domain.repositories.SaleExpirationRepository;
+import com.pey.api.features.sales.domain.repositories.SaleExpirationRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
