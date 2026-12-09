@@ -1,10 +1,12 @@
 package com.pey.api.features.webhooks.domain.repositories;
 
 import com.pey.api.features.webhooks.domain.entities.PaymentOutcome;
+import com.pey.api.features.webhooks.domain.entities.PendingWebhookEvent;
 import com.pey.api.features.webhooks.domain.entities.SalePayment;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface PeyWebhookRepository {
@@ -25,7 +27,11 @@ public interface PeyWebhookRepository {
     boolean savePayment(Long chargeId, String transactionId, BigDecimal amount, BigDecimal totalAmount,
                         String trackingKey, LocalDateTime paidAt, PaymentOutcome outcome);
 
-    void applyPayment(Long saleId, PaymentOutcome outcome, LocalDateTime closedAt);
+    void applyPayment(Long saleId, PaymentOutcome outcome, LocalDateTime paidAt, LocalDateTime closedAt);
 
     void completeEvent(String eventId, String status, String errorMessage);
+
+    void failEvent(String eventId, String errorMessage);
+
+    List<PendingWebhookEvent> findRetryable(int limit);
 }

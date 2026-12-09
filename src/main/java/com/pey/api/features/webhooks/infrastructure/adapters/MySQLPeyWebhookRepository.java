@@ -1,6 +1,7 @@
 package com.pey.api.features.webhooks.infrastructure.adapters;
 
 import com.pey.api.features.webhooks.domain.entities.PaymentOutcome;
+import com.pey.api.features.webhooks.domain.entities.PendingWebhookEvent;
 import com.pey.api.features.webhooks.domain.entities.SalePayment;
 import com.pey.api.features.webhooks.domain.repositories.PeyWebhookRepository;
 import lombok.RequiredArgsConstructor;
@@ -9,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @RequiredArgsConstructor
@@ -97,16 +99,16 @@ public class MySQLPeyWebhookRepository implements PeyWebhookRepository {
     }
 
     @Override
-    public void applyPayment(Long saleId, PaymentOutcome outcome, LocalDateTime closedAt) {
+    public void applyPayment(Long saleId, PaymentOutcome outcome, LocalDateTime paidAt, LocalDateTime closedAt) {
         if (outcome == PaymentOutcome.LATE) {
             jdbcTemplate.update("""
-                    UPDATE sales SET status = 'PAID_AFTER_EXPIRY', paid_at = NOW(6), closed_at = ? WHERE id = ?
-                    """, Timestamp.valueOf(closedAt), saleId);
+                    UPDATE sales SET status = 'PAID_AFTER_EXPIRY', paid_at = ?, closed_at = ? WHERE id = ?
+                    """, Timestamp.valueOf(paidAt), Timestamp.valueOf(closedAt), saleId);
             return;
         }
         jdbcTemplate.update("""
-                UPDATE sales SET status = 'PAID', paid_at = NOW(6), closed_at = NULL WHERE id = ?
-                """, saleId);
+                UPDATE sales SET status = 'PAID', paid_at = ?, closed_at = NULL WHERE id = ?
+                """, Timestamp.valueOf(paidAt), saleId);
     }
 
     @Override
@@ -116,5 +118,29 @@ public class MySQLPeyWebhookRepository implements PeyWebhookRepository {
                 SET processing_status = ?, error_message = ?, processed_at = NOW(6)
                 WHERE external_event_id = ?
                 """, status, errorMessage, eventId);
+    }
+
+    @Override
+    public void failEvent(String eventId, String errorMessage) {
+        jdbcTemplate.update("""
+                UPDATE webhook_events
+                SET processing_status = 'ERROR', error_message = LEFT(?, 255), processed_at = NOW(6)
+                WHERE external_event_id = ?
+                """, errorMessage, eventId);
+    }
+
+    @Override
+    public List<PendingWebhookEvent> findRetryable(int limit) {
+        return jdbcTemplate.query("""
+                SELECT external_event_id, raw_body FROM webhook_events
+                WHERE signature_valid = 1
+                  AND external_event_id IS NOT NULL
+                  AND received_at > NOW(6) - INTERVAL 24 HOUR
+                  AND ((processing_status = 'RECEIVED' AND received_at < NOW(6) - INTERVAL 30 SECOND)
+                    OR (processing_status = 'ERROR' AND processed_at < NOW(6) - INTERVAL 60 SECOND))
+                ORDER BY id
+                LIMIT ?
+                """, (result, row) -> new PendingWebhookEvent(result.getString("external_event_id"),
+                result.getString("raw_body")), limit);
     }
 }

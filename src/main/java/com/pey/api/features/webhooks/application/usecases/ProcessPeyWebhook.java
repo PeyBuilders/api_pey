@@ -34,12 +34,20 @@ public class ProcessPeyWebhook {
     }
 
     public void execute(String eventId, PeyWebhookRequest notification) {
-        transactionRunner.run(() -> {
-            if (repository.lockEventForProcessing(eventId)) {
-                process(eventId, notification);
-            }
-            return null;
-        });
+        try {
+            transactionRunner.run(() -> {
+                if (repository.lockEventForProcessing(eventId)) {
+                    process(eventId, notification);
+                }
+                return null;
+            });
+        } catch (RuntimeException exception) {
+            String reason = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+            transactionRunner.run(() -> {
+                repository.failEvent(eventId, reason);
+                return null;
+            });
+        }
     }
 
     private void process(String eventId, PeyWebhookRequest notification) {
@@ -98,7 +106,7 @@ public class ProcessPeyWebhook {
         if (outcome == PaymentOutcome.APPLIED || outcome == PaymentOutcome.LATE) {
             LocalDateTime closedAt = outcome == PaymentOutcome.LATE
                     ? sale.expiresAt().plus(expirationMargin) : null;
-            repository.applyPayment(sale.saleId(), outcome, closedAt);
+            repository.applyPayment(sale.saleId(), outcome, notification.paidAt(), closedAt);
         }
         repository.completeEvent(eventId, "PROCESSED", null);
     }
