@@ -57,6 +57,18 @@ class ProcessPeyWebhookTest {
     }
 
     @Test
+    void unPagoHechoAntesDelLimiteSigueAplicandoseAunqueElJobYaVencioLaVenta() {
+        FakeRepository repository = new FakeRepository("EXPIRED", new BigDecimal("15.00"));
+        ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
+
+        repository.eventStatus = "RECEIVED";
+        useCase.execute("evt-timely", notification(LocalDateTime.of(2026, 12, 9, 12, 0, 10)));
+
+        assertEquals(PaymentOutcome.APPLIED, repository.outcome);
+        assertEquals(PaymentOutcome.APPLIED, repository.appliedOutcome);
+    }
+
+    @Test
     void unReenvioDelMismoEventoNoProcesaDosVeces() {
         FakeRepository repository = new FakeRepository("QR_SHOWN", new BigDecimal("15.00"));
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
