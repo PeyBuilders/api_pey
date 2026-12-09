@@ -55,7 +55,6 @@ public class WebhookDependencies {
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(100);
         executor.setThreadNamePrefix("pey-webhook-");
-        executor.initialize();
         return executor;
     }
 
