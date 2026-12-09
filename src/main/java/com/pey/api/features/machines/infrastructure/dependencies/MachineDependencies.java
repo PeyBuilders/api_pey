@@ -24,7 +24,6 @@ import com.pey.api.features.machines.domain.repositories.MachineStatusRepository
 import com.pey.api.features.machines.domain.services.MachineAuthenticator;
 import com.pey.api.features.machines.infrastructure.adapters.MachineEventJpaRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MachineJpaRepository;
-import com.pey.api.features.machines.infrastructure.adapters.MachineSaleRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MachineStatusJpaRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineEventRepository;
 import com.pey.api.features.machines.infrastructure.adapters.MySQLMachineRepository;
