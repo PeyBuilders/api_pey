@@ -312,6 +312,12 @@ La máquina solo puede tener una venta activa a la vez. El backend valida que el
 
 El QR siempre se crea con `expiration = 360` (el mínimo de Pey; con 0 nunca vence). Pey no tiene sandbox: usa montos pequeños. Si Pey falla o no hay `PEY_API_KEY`, responde `502`.
 
+### Webhook de Pey — `/api/webhooks/pey`
+
+Ruta pública para recibir eventos firmados de Pey. Se valida la firma Standard Webhooks sobre el body crudo con `webhook-id`, `webhook-timestamp` y `webhook-signature`. Devuelve `202` después de guardar el evento; la confirmación con `GET /transaction/{transactionId}` se procesa en segundo plano. Una firma inválida responde `401`.
+
+Los reenvíos del mismo `webhook-id` son idempotentes. El pago se registra en `codi_payments`: un monto base distinto no modifica la venta (`AMOUNT_MISMATCH`), un pago posterior al vencimiento cambia la venta a `PAID_AFTER_EXPIRY` (`LATE`), y los pagos posteriores a uno principal quedan como `DUPLICATE`.
+
 ### Wallets — `/api/wallets`
 
 | Método | Ruta | Descripción |
@@ -396,6 +402,7 @@ src/main/java/com/pey/api/
     ├── peoples/
     ├── products/
     ├── users/
+    ├── webhooks/
     ├── wallets/
     ├── transactions/
     └── payments/
