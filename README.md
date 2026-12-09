@@ -452,3 +452,7 @@ Para verificar que el código cumple la arquitectura (regla de dependencia, una 
 ```bash
 python3 .agents/skills/spring-hexagonal-features/scripts/check_architecture.py src/main/java
 ```
+
+### Vencimiento de ventas
+
+Un proceso programado revisa cada 5 segundos las ventas `QR_SHOWN`. Solo las marca `EXPIRED` cuando `codi_charges.expires_at` es anterior al momento actual menos el margen configurable (`SALES_EXPIRATION_MARGIN_SECONDS`, 15 segundos por defecto). La transición actualiza `closed_at` en la misma operación y libera la reserva de inventario al dejar de contar como venta activa. La máquina puede dejar de mostrar el QR antes: eso no cambia el estado de la venta.
