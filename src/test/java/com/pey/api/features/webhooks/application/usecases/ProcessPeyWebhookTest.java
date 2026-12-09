@@ -23,6 +23,7 @@ class ProcessPeyWebhookTest {
         FakeRepository repository = new FakeRepository("QR_SHOWN", new BigDecimal("15.00"));
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("20.00"));
 
+        repository.eventStatus = "RECEIVED";
         useCase.execute("evt-1", notification());
 
         assertEquals(PaymentOutcome.AMOUNT_MISMATCH, repository.outcome);
@@ -47,6 +48,7 @@ class ProcessPeyWebhookTest {
         FakeRepository repository = new FakeRepository("EXPIRED", new BigDecimal("15.00"));
         ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
 
+        repository.eventStatus = "RECEIVED";
         useCase.execute("evt-2", notification());
 
         assertEquals(PaymentOutcome.LATE, repository.outcome);
