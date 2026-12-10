@@ -31,6 +31,7 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | Variable | Descripción | Ejemplo |
    |---|---|---|
    | `PORT` | Puerto de la API | `8080` |
+   | `TZ` | Zona horaria de las fechas y de "ventas de hoy". La API la usa también en su conexión a MySQL, así que no depende de la zona del servidor de base de datos | `America/Mexico_City` |
    | `DB_HOST` | Host de MySQL (fuera de Docker) | `localhost` |
    | `DB_PORT` | Puerto de MySQL expuesto en tu máquina | `3307` |
    | `DB_NAME` | Nombre de la base de datos | `pey_db` |

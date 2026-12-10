@@ -129,6 +129,12 @@ Sin ubicar, `latitude` y `longitude` llegan en `null`. `online` significa latido
 
 ---
 
+### Zona horaria
+
+Las fechas llegan sin zona, en hora de Ciudad de México, y el "día" de los reportes de ventas es el día en esa zona.
+
+---
+
 ## 4. Errores
 
 Todas las respuestas de error tienen la misma forma y el mensaje viene en español, listo para mostrarse:

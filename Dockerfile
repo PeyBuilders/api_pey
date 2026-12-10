@@ -10,6 +10,7 @@ RUN ./mvnw -q package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
+ENV TZ=America/Mexico_City
 
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=build /app/target/*.jar app.jar
