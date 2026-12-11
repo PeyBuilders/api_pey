@@ -20,7 +20,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class GroqRecommendationModel implements RecommendationModel {
     private static final BigDecimal TEMPERATURE = new BigDecimal("0.3");
-    private static final int MAX_TOKENS = 200;
+    private static final int MAX_COMPLETION_TOKENS = 1024;
 
     private final RestClient restClient;
     private final GroqProperties properties;
@@ -55,8 +55,10 @@ public class GroqRecommendationModel implements RecommendationModel {
                         new GroqMessage("user", prompt.userMessage(candidates, hour, question))
                 ),
                 TEMPERATURE,
-                MAX_TOKENS,
-                new GroqResponseFormat("json_object")
+                MAX_COMPLETION_TOKENS,
+                new GroqResponseFormat("json_object"),
+                properties.reasoningEffortOrNull(),
+                false
         );
     }
 

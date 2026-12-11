@@ -50,7 +50,8 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `SALES_EXPIRATION_MARGIN_SECONDS` | Tolerancia en segundos después de `expires_at` antes de vencer una venta o marcar un pago como tardío | `15` |
    | `SALES_EXPIRATION_POLL_INTERVAL` | Cada cuántos milisegundos se revisan las ventas por vencer | `5000` |
 | `GROQ_API_KEY` | API key de Groq para las recomendaciones (console.groq.com/keys). Vacía: se recomienda solo por ventas | — |
-| `GROQ_MODEL` | Modelo de Groq para las recomendaciones | `llama-3.3-70b-versatile` |
+| `GROQ_MODEL` | Modelo de Groq para las recomendaciones. Consulta los disponibles con `GET https://api.groq.com/openai/v1/models` | `openai/gpt-oss-20b` |
+| `GROQ_REASONING_EFFORT` | Cuánto "piensa" el modelo antes de responder (`low`, `medium`, `high`; en Qwen también `none`). Vacío: no se envía | `low` |
 | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
 | `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
 
