@@ -45,7 +45,7 @@ Estado de cada endpoint:
 
 | Pantalla | Qué hace | Endpoints |
 |---|---|---|
-| Recomendaciones con IA | Sugerencias por hora o por lo más vendido | 🕓 #13 |
+| Recomendaciones con IA | Sugerencias por hora o por lo más vendido (las pide el ESP32) | ✅ `POST /api/device/recommendations` (ver README) |
 
 ### Modo jurado (solo lectura)
 

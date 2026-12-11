@@ -49,6 +49,8 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `PEY_WEBHOOK_SECRET` | Secreto de los webhooks de Pey (se muestra una sola vez al crearlo) | — |
    | `SALES_EXPIRATION_MARGIN_SECONDS` | Tolerancia en segundos después de `expires_at` antes de vencer una venta o marcar un pago como tardío | `15` |
    | `SALES_EXPIRATION_POLL_INTERVAL` | Cada cuántos milisegundos se revisan las ventas por vencer | `5000` |
+| `GROQ_API_KEY` | API key de Groq para las recomendaciones (console.groq.com/keys). Vacía: se recomienda solo por ventas | — |
+| `GROQ_MODEL` | Modelo de Groq para las recomendaciones | `llama-3.3-70b-versatile` |
 | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
 | `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
 
@@ -314,6 +316,7 @@ Rutas para la máquina física. No usan cookies: se autentican con el header `X-
 | `POST` | `/heartbeat` | Latido; body opcional `{ "firmwareVersion": "1.0.0" }` → `204` |
 | `POST` | `/events` | `{ "type": "SERVO_ERROR", "message": "..." }` → `201`. Tipos: `BOOT`, `ONLINE`, `OFFLINE`, `WIFI_RECONNECT`, `SERVO_ERROR`, `SENSOR_ERROR`, `OTHER` |
 | `POST` | `/sales` | Inicia una venta por número de carril, genera el QR CoDi y devuelve `saleId`, `qrString` y `expiresAt` → `201` |
+| `POST` | `/recommendations` | Recomienda un producto disponible según la hora, lo más vendido y una pregunta opcional → `200` |
 | `GET` | `/sales/active` | Consulta la venta pagada pendiente de entrega; actualiza el heartbeat → `200` |
 | `POST` | `/sales/confirm-delivery` | Confirma la entrega o falla del sensor infrarrojo → `200` |
 
@@ -353,6 +356,24 @@ Después de accionar el mecanismo, confirma el resultado:
 ```
 
 `delivered: true` marca la venta como `DELIVERED` (el sensor detectó la caída); `false` la marca como `DELIVERY_FAILED`. Una confirmación repetida con el mismo resultado es idempotente. Una venta de otra máquina o que ya no esté pendiente no se puede confirmar.
+
+### Recomendaciones con IA — `/api/device/recommendations`
+
+El ESP32 pide una sugerencia para mostrarla al cliente. La IA (Groq) se llama **solo desde el backend**; la máquina nunca habla con el modelo ni conoce su clave.
+
+```json
+// POST /api/device/recommendations (header X-Machine-Key). Body opcional
+{ "question": "algo dulce" }
+
+// 200
+{ "laneNumber": 2, "productName": "Galletas", "price": 18.00, "message": "Prueba unas galletas para tu antojo dulce", "source": "AI" }
+```
+
+- Solo se recomiendan carriles habilitados, con producto activo y existencias disponibles. Si no hay ninguno responde `409`.
+- El modelo recibe la hora, las ventas de los últimos 30 días (a esa hora y en total) y la pregunta. Solo puede elegir un carril de la lista; si inventa uno, se ignora.
+- Si Groq falla, tarda más de 8 s, responde en otro formato o falta `GROQ_API_KEY`, se recomienda lo más vendido (`"source": "SALES"`). La venta nunca depende de la IA.
+- Las respuestas de la IA se guardan en `ai_recommendations` con `lane_id`, `product_id`, la pregunta y el mensaje.
+- La pregunta admite hasta 200 caracteres; el mensaje, hasta 200.
 
 ### Cobros — `/api/charges`
 
@@ -483,6 +504,7 @@ src/main/java/com/pey/api/
     ├── refunds/
     ├── sales/
     ├── users/
+    ├── recommendations/
     ├── webhooks/
     ├── wallets/
     ├── transactions/
