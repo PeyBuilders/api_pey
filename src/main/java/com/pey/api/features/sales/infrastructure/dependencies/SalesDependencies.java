@@ -1,11 +1,19 @@
 package com.pey.api.features.sales.infrastructure.dependencies;
 
+import com.pey.api.features.products.domain.repositories.ProductRepository;
+import com.pey.api.features.sales.application.services.SaleReserver;
+import com.pey.api.features.sales.application.usecases.CancelDeviceSale;
+import com.pey.api.features.sales.application.usecases.GetDeviceConfig;
+import com.pey.api.features.sales.application.usecases.GetDeviceSale;
+import com.pey.api.features.sales.infrastructure.controllers.DeviceSaleController;
+import org.springframework.beans.factory.annotation.Value;
+import java.time.Duration;
 import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.core.web.RequestReader;
 import com.pey.api.features.charges.domain.gateways.CodiGateway;
 import com.pey.api.features.inventory.domain.repositories.LaneStockRepository;
 import com.pey.api.features.lanes.domain.repositories.LaneRepository;
-import com.pey.api.features.machines.domain.services.MachineAuthenticator;
+import com.pey.api.features.machines.domain.services.DeviceAccess;
 import com.pey.api.features.sales.application.usecases.StartSale;
 import com.pey.api.features.sales.domain.repositories.CodiChargeRepository;
 import com.pey.api.features.sales.domain.repositories.MachineSaleLock;
@@ -38,23 +46,66 @@ public class SalesDependencies {
     }
 
     @Bean
-    public StartSale startSale(
-            MachineAuthenticator machineAuthenticator,
+    public SaleReserver saleReserver(
             MachineSaleLock machineSaleLock,
             SaleRepository saleRepository,
             CodiChargeRepository codiChargeRepository,
             LaneRepository laneRepository,
             LaneStockRepository laneStockRepository,
+            ProductRepository productRepository,
+            Clock clock
+    ) {
+        return new SaleReserver(machineSaleLock, saleRepository, codiChargeRepository, laneRepository,
+                laneStockRepository, productRepository, clock);
+    }
+
+    @Bean
+    public StartSale startSale(
+            DeviceAccess deviceAccess,
+            SaleReserver saleReserver,
+            SaleRepository saleRepository,
+            CodiChargeRepository codiChargeRepository,
             CodiGateway codiGateway,
             TransactionRunner transactionRunner,
             Clock clock
     ) {
-        return new StartSale(machineAuthenticator, machineSaleLock, saleRepository, codiChargeRepository,
-                laneRepository, laneStockRepository, codiGateway, transactionRunner, clock);
+        return new StartSale(deviceAccess, saleReserver, saleRepository, codiChargeRepository, codiGateway,
+                transactionRunner, clock);
+    }
+
+    @Bean
+    public GetDeviceConfig getDeviceConfig(DeviceAccess deviceAccess, LaneStockRepository laneStockRepository,
+                                           ProductRepository productRepository) {
+        return new GetDeviceConfig(deviceAccess, laneStockRepository, productRepository);
+    }
+
+    @Bean
+    public GetDeviceSale getDeviceSale(
+            DeviceAccess deviceAccess,
+            SaleRepository saleRepository,
+            CodiChargeRepository codiChargeRepository,
+            Clock clock,
+            @Value("${app.sales.expiration.margin-seconds:15}") long marginSeconds
+    ) {
+        return new GetDeviceSale(deviceAccess, saleRepository, codiChargeRepository, clock,
+                Duration.ofSeconds(marginSeconds));
+    }
+
+    @Bean
+    public CancelDeviceSale cancelDeviceSale(DeviceAccess deviceAccess, SaleRepository saleRepository,
+                                             TransactionRunner transactionRunner, Clock clock) {
+        return new CancelDeviceSale(deviceAccess, saleRepository, transactionRunner, clock);
     }
 
     @Bean
     public SalesDeviceController salesDeviceController(StartSale startSale, RequestReader reader) {
         return new SalesDeviceController(startSale, reader);
+    }
+
+    @Bean
+    public DeviceSaleController deviceSaleController(GetDeviceConfig getDeviceConfig, StartSale startSale,
+                                                     GetDeviceSale getDeviceSale, CancelDeviceSale cancelDeviceSale,
+                                                     RequestReader reader) {
+        return new DeviceSaleController(getDeviceConfig, startSale, getDeviceSale, cancelDeviceSale, reader);
     }
 }

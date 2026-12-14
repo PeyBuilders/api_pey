@@ -1,5 +1,7 @@
 package com.pey.api.features.recommendations.infrastructure.dependencies;
 
+import com.pey.api.features.machines.domain.repositories.MachineRepository;
+import com.pey.api.features.recommendations.infrastructure.controllers.RecommendationController;
 import com.pey.api.core.web.RequestReader;
 import com.pey.api.features.machines.domain.services.MachineAuthenticator;
 import com.pey.api.features.recommendations.application.usecases.RecommendProduct;
@@ -62,13 +64,14 @@ public class RecommendationDependencies {
     @Bean
     public RecommendProduct recommendProduct(
             MachineAuthenticator machineAuthenticator,
+            MachineRepository machineRepository,
             CandidateRepository candidateRepository,
             RecommendationModel recommendationModel,
             RecommendationRepository recommendationRepository,
             BestSellerPicker bestSellerPicker,
             Clock clock
     ) {
-        return new RecommendProduct(machineAuthenticator, candidateRepository, recommendationModel,
+        return new RecommendProduct(machineAuthenticator, machineRepository, candidateRepository, recommendationModel,
                 recommendationRepository, bestSellerPicker, clock);
     }
 
@@ -76,5 +79,11 @@ public class RecommendationDependencies {
     public RecommendationDeviceController recommendationDeviceController(RecommendProduct recommendProduct,
                                                                          RequestReader reader) {
         return new RecommendationDeviceController(recommendProduct, reader);
+    }
+
+    @Bean
+    public RecommendationController recommendationController(RecommendProduct recommendProduct,
+                                                             RequestReader reader) {
+        return new RecommendationController(recommendProduct, reader);
     }
 }

@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Optional;
 
 class InMemoryPeyWebhookRepository implements PeyWebhookRepository {
+
+    boolean machineBusy;
     private final String saleStatus;
     private final BigDecimal saleAmount;
     String eventStatus;
@@ -96,5 +98,10 @@ class InMemoryPeyWebhookRepository implements PeyWebhookRepository {
     @Override
     public List<PendingWebhookEvent> findRetryable(int limit) {
         return pending;
+    }
+
+    @Override
+    public boolean machineHasActiveSale(Long saleId) {
+        return machineBusy;
     }
 }

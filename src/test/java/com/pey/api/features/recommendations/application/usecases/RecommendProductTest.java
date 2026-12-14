@@ -1,5 +1,7 @@
 package com.pey.api.features.recommendations.application.usecases;
 
+import com.pey.api.features.machines.domain.exceptions.MachineNotFoundException;
+import com.pey.api.features.machines.domain.repositories.MachineRepository;
 import com.pey.api.features.machines.domain.entities.Machine;
 import com.pey.api.features.machines.domain.services.MachineAuthenticator;
 import com.pey.api.features.recommendations.application.dto.request.RecommendProductRequest;
@@ -34,6 +36,7 @@ class RecommendProductTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T20:00:00Z"), ZoneId.of("America/Mexico_City"));
 
     private final MachineAuthenticator authenticator = mock(MachineAuthenticator.class);
+    private final MachineRepository machines = mock(MachineRepository.class);
     private final List<Recommendation> saved = new ArrayList<>();
     private List<Candidate> candidates;
     private int askedHour;
@@ -90,9 +93,20 @@ class RecommendProductTest {
         assertNull(saved.getFirst().getQuestion());
     }
 
+    @Test
+    void elDuenoPideLaRecomendacionDeSuMaquina() {
+        Machine machine = Machine.builder().id(1L).userId(9L).name("M").active(true).build();
+        when(machines.findById(1L)).thenReturn(Optional.of(machine));
+        RecommendProduct useCase = useCase((list, hour, question) -> Optional.empty());
+
+        assertEquals(2, useCase.execute(9L, 1L, null).laneNumber());
+        assertThrows(MachineNotFoundException.class, () -> useCase.execute(8L, 1L, null));
+    }
+
     private RecommendProduct useCase(RecommendationModel model) {
         return new RecommendProduct(
                 authenticator,
+                machines,
                 (machineId, hour, since) -> {
                     askedHour = hour;
                     return candidates;

@@ -1,5 +1,6 @@
 package com.pey.api.features.recommendations.infrastructure.routes;
 
+import com.pey.api.features.recommendations.infrastructure.controllers.RecommendationController;
 import com.pey.api.features.recommendations.infrastructure.controllers.RecommendationDeviceController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +15,13 @@ public class RecommendationRoutes {
     public RouterFunction<ServerResponse> recommendationDeviceRouter(RecommendationDeviceController controller) {
         return route()
                 .POST("/api/device/recommendations", controller::recommend)
+                .build();
+    }
+
+    @Bean
+    public RouterFunction<ServerResponse> recommendationRouter(RecommendationController controller) {
+        return route()
+                .POST("/api/machines/{machineId}/recommendations", controller::recommend)
                 .build();
     }
 }

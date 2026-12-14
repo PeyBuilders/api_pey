@@ -119,6 +119,30 @@ class ProcessPeyWebhookTest {
         assertEquals(paidAt, repository.appliedPaidAt);
     }
 
+    @Test
+    void unPagoDeUnaVentaCanceladaQuedaComoDevolucionPendiente() {
+        InMemoryPeyWebhookRepository repository = new InMemoryPeyWebhookRepository("CANCELLED", new BigDecimal("15.00"));
+        repository.machineBusy = false;
+        ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
+
+        repository.eventStatus = "RECEIVED";
+        useCase.execute("evt-cancelled", notification(LocalDateTime.of(2026, 12, 9, 11, 59)));
+
+        assertEquals(PaymentOutcome.LATE, repository.appliedOutcome);
+    }
+
+    @Test
+    void unPagoATiempoSeDevuelveSiLaMaquinaYaEstaEnOtraVenta() {
+        InMemoryPeyWebhookRepository repository = new InMemoryPeyWebhookRepository("EXPIRED", new BigDecimal("15.00"));
+        repository.machineBusy = true;
+        ProcessPeyWebhook useCase = createUseCase(repository, new BigDecimal("15.00"));
+
+        repository.eventStatus = "RECEIVED";
+        useCase.execute("evt-expired", notification(LocalDateTime.of(2026, 12, 9, 11, 59)));
+
+        assertEquals(PaymentOutcome.LATE, repository.appliedOutcome);
+    }
+
     private ProcessPeyWebhook createFailingUseCase(InMemoryPeyWebhookRepository repository) {
         CodiGateway gateway = new CodiGateway() {
             @Override

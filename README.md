@@ -49,11 +49,12 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `PEY_WEBHOOK_SECRET` | Secreto de los webhooks de Pey (se muestra una sola vez al crearlo) | — |
    | `SALES_EXPIRATION_MARGIN_SECONDS` | Tolerancia en segundos después de `expires_at` antes de vencer una venta o marcar un pago como tardío | `15` |
    | `SALES_EXPIRATION_POLL_INTERVAL` | Cada cuántos milisegundos se revisan las ventas por vencer | `5000` |
-| `GROQ_API_KEY` | API key de Groq para las recomendaciones (console.groq.com/keys). Vacía: se recomienda solo por ventas | — |
-| `GROQ_MODEL` | Modelo de Groq para las recomendaciones. Consulta los disponibles con `GET https://api.groq.com/openai/v1/models` | `openai/gpt-oss-20b` |
-| `GROQ_REASONING_EFFORT` | Cuánto "piensa" el modelo antes de responder (`low`, `medium`, `high`; en Qwen también `none`). Vacío: no se envía | `low` |
-| `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
-| `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
+   | `DELIVERY_CONFIRMATION_TIMEOUT_SECONDS` | Segundos que una venta pagada espera la confirmación de entrega antes de cerrarse como `DELIVERY_FAILED` | `300` |
+   | `GROQ_API_KEY` | API key de Groq para las recomendaciones (console.groq.com/keys). Vacía: se recomienda solo por ventas | — |
+   | `GROQ_MODEL` | Modelo de Groq para las recomendaciones. Consulta los disponibles con `GET https://api.groq.com/openai/v1/models` | `openai/gpt-oss-20b` |
+   | `GROQ_REASONING_EFFORT` | Cuánto "piensa" el modelo antes de responder (`low`, `medium`, `high`; en Qwen también `none`). Vacío: no se envía | `low` |
+   | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
+   | `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
 
 > `.env` está en `.gitignore`. Nunca lo subas al repositorio; sube solo `.env.example`.
 
@@ -90,6 +91,12 @@ El esquema vive en `01_schema.sql`, que es la fuente de verdad. MySQL lo ejecuta
 
 Si cambias `01_schema.sql`, tienes que recrear la base: `docker compose down -v && docker compose up -d --build` (borra los datos).
 
+Para actualizar una base **ya creada sin borrar datos**, aplica los scripts de `migrations/` una sola vez, antes de arrancar la nueva versión:
+
+```bash
+docker exec -i pey_mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' < migrations/002_contrato_dispositivo.sql
+```
+
 Al borrar una cuenta (`DELETE /api/peoples/me`) se eliminan en cascada sus wallets, máquinas, carriles y productos. Si la cuenta tiene **ventas** o **pagos entre wallets**, la API responde `409` y no borra nada: el historial de dinero nunca se borra. Para dar de baja máquinas, productos o carriles se usa `is_active` / `is_enabled`.
 
 Reglas que valida la base de datos:
@@ -97,7 +104,7 @@ Reglas que valida la base de datos:
 - Una sola venta activa (`CREATED`, `QR_SHOWN` o `PAID`) por carril.
 - El producto de un carril es del mismo dueño que la máquina, y producto y precio van juntos (triggers).
 - Un producto asignado a un carril no se puede borrar.
-- `v_lane_stock` muestra `stock` (físico), `reserved` (venta activa sin pagar) y `available` (lo que se puede vender).
+- `v_lane_stock` muestra `stock` (físico, solo baja con `DELIVERED`), `reserved` (venta activa: `CREATED`, `QR_SHOWN` o `PAID`) y `available` (lo que se puede vender).
 
 
 ---
@@ -306,61 +313,91 @@ Las existencias no se guardan: se calculan sumando los movimientos de cada carri
 - `WASTE`: merma (caducado, dañado), cantidad positiva que se resta.
 - `ADJUSTMENT`: ajuste por conteo, cantidad con signo (`-2`, `3`), distinta de 0.
 
-Si el resultado queda bajo 0 o supera la capacidad del carril responde `400` con el motivo. Las ventas pagadas y entregadas se descuentan solas en la vista; no se registran como movimiento.
+Si el resultado queda bajo 0 o supera la capacidad del carril responde `400` con el motivo. Las ventas entregadas se descuentan solas en la vista; no se registran como movimiento.
 
-### Dispositivo (ESP32) — `/api/device`
+### Dispositivo (ESP32) — `/api/maquinas/{id}`
 
-Rutas para la máquina física. No usan cookies: se autentican con el header `X-Machine-Key: <apiKey>`. Clave inválida o máquina desactivada → `401`.
+Es el contrato del firmware ([`esp32_pey/docs/API.md`](https://github.com/PeyBuilders/esp32_pey/blob/main/docs/API.md)). `{id}` es el `id` numérico de la máquina y la clave es su `apiKey`, en el header `X-Maquina-Clave`. No usa cookies.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/config` | Carriles habilitados con producto activo |
+| `POST` | `/ventas` | Inicia una venta y genera el QR CoDi |
+| `GET` | `/ventas/{ventaId}` | Estado: `pendiente`, `pagada`, `vencida` o `cancelada` |
+| `POST` | `/ventas/{ventaId}/entrega` | Reporta `entregado` o `fallo` |
+| `POST` | `/ventas/{ventaId}/cancelar` | Cancela una venta sin pagar |
+
+```bash
+BASE=http://localhost:8080/api/maquinas/7
+KEY="X-Maquina-Clave: <apiKey>"
+
+curl -H "$KEY" $BASE/config
+# {"carriles":[{"carril":1,"nombre":"Agua","precio":15.50,"existencias":5}]}
+
+curl -H "$KEY" -H "Content-Type: application/json" -d '{"carril":1}' $BASE/ventas
+# {"ventaId":"42","qr":"...","monto":15.50,"expiraEnSeg":360}
+
+curl -H "$KEY" $BASE/ventas/42
+# {"estado":"pagada"}
+
+curl -H "$KEY" -H "Content-Type: application/json" -d '{"resultado":"entregado"}' $BASE/ventas/42/entrega
+# {"ok":true}
+
+curl -X POST -H "$KEY" $BASE/ventas/43/cancelar
+# {"ok":true}
+```
+
+Los errores de estas rutas llevan un código para el firmware en `error`:
+
+```json
+{ "status": 409, "error": "sin_existencias", "message": "El carril no tiene producto disponible", "timestamp": "2026-12-14T18:00:00Z" }
+```
+
+| HTTP | `error` | Cuándo |
+|---|---|---|
+| `400` | `carril_invalido` · `resultado_invalido` · `cuerpo_invalido` | Datos mal formados o carril inexistente |
+| `401` | `clave_invalida` | Falta la clave, es incorrecta o la máquina está desactivada |
+| `404` | `maquina_no_encontrada` · `venta_no_encontrada` | No existe o es de otra máquina |
+| `409` | `sin_existencias` · `venta_activa` | No se puede iniciar la venta |
+| `409` | `ya_pagada` | Se intentó cancelar una venta pagada |
+| `409` | `no_pagada` · `entrega_distinta` | Entrega sin pago, o con un resultado distinto al ya reportado |
+| `502` | `pago_no_disponible` | Pey falló o tardó más de 3 s; no queda venta abierta |
+
+Comportamiento a tener en cuenta:
+
+- La máquina tiene una sola venta activa. Si se repite `POST /ventas` del mismo carril mientras el QR sigue vigente, se devuelve **la misma venta y el mismo QR**.
+- `entrega` y `cancelar` se pueden reintentar sin efectos dobles. El stock solo baja con `entregado`.
+- Cancelar no anula el QR en CoDi (Pey no lo permite). Si alguien lo paga después, la venta queda en `PAID_AFTER_EXPIRY` como devolución pendiente y no se suelta producto.
+- Una venta pagada sin reporte de entrega se cierra como `DELIVERY_FAILED` a los `DELIVERY_CONFIRMATION_TIMEOUT_SECONDS`. Si el reporte llega después, la corrige.
+- `urlPuntos` todavía no se envía.
+- La máquina aparece `online` si llamó a alguna de estas rutas en los últimos 30 s.
+
+#### Rutas anteriores — `/api/device`
+
+Siguen disponibles, con `X-Maquina-Clave` o `X-Machine-Key`. El firmware nuevo no las necesita salvo para eventos.
 
 | Método | Ruta | Descripción |
 |---|---|---|
 | `POST` | `/heartbeat` | Latido; body opcional `{ "firmwareVersion": "1.0.0" }` → `204` |
 | `POST` | `/events` | `{ "type": "SERVO_ERROR", "message": "..." }` → `201`. Tipos: `BOOT`, `ONLINE`, `OFFLINE`, `WIFI_RECONNECT`, `SERVO_ERROR`, `SENSOR_ERROR`, `OTHER` |
-| `POST` | `/sales` | Inicia una venta por número de carril, genera el QR CoDi y devuelve `saleId`, `qrString` y `expiresAt` → `201` |
+| `POST` | `/sales` | `{ "laneNumber": 1 }` → `201` |
+| `GET` | `/sales/active` | Venta pagada pendiente de entrega, o `{ "sale": null }` |
+| `POST` | `/sales/confirm-delivery` | `{ "saleId": 123, "delivered": true }` → `200` |
 | `POST` | `/recommendations` | Recomienda un producto disponible según la hora, lo más vendido y una pregunta opcional → `200` |
-| `GET` | `/sales/active` | Consulta la venta pagada pendiente de entrega; actualiza el heartbeat → `200` |
-| `POST` | `/sales/confirm-delivery` | Confirma la entrega o falla del sensor infrarrojo → `200` |
 
-Para iniciar una venta desde el ESP32:
+#### Pruebas del contrato
 
-```json
-// POST /api/device/sales (header X-Machine-Key)
-{ "laneNumber": 1 }
+`./mvnw test` valida rutas, header, campos y códigos sin base de datos. Para probar todo contra MySQL (contenedor `pey_mysql` levantado) con un Pey simulado, sin cobros reales:
+
+```bash
+./scripts/contract/run.sh
 ```
 
-La máquina solo puede tener una venta activa a la vez. El backend valida que el carril esté habilitado y tenga existencias disponibles, conserva el precio vigente como importe de la venta y crea el QR CoDi con vencimiento de 360 segundos. Si Pey falla, la transacción se revierte y no queda una venta activa colgada.
+Crea la base temporal `pey_contract_test`, arranca la API en el puerto `18098` y la borra al terminar.
 
-La consulta se realiza cada 2 segundos. Si no hay una venta pagada pendiente, la respuesta es:
+### Recomendaciones con IA
 
-```json
-{ "sale": null }
-```
-
-Cuando hay una venta pendiente:
-
-```json
-{
-  "sale": {
-    "saleId": 123,
-    "status": "PAID",
-    "laneNumber": 2
-  }
-}
-```
-
-El ESP32 debe usar `saleId` como identificador idempotente: mientras no confirme el resultado, la misma venta puede aparecer en consultas consecutivas. No debe activar el servo más de una vez para el mismo `saleId`.
-
-Después de accionar el mecanismo, confirma el resultado:
-
-```json
-{ "saleId": 123, "delivered": true }
-```
-
-`delivered: true` marca la venta como `DELIVERED` (el sensor detectó la caída); `false` la marca como `DELIVERY_FAILED`. Una confirmación repetida con el mismo resultado es idempotente. Una venta de otra máquina o que ya no esté pendiente no se puede confirmar.
-
-### Recomendaciones con IA — `/api/device/recommendations`
-
-El ESP32 pide una sugerencia para mostrarla al cliente. La IA (Groq) se llama **solo desde el backend**; la máquina nunca habla con el modelo ni conoce su clave.
+El ESP32 pide una sugerencia en `POST /api/device/recommendations` para mostrarla al cliente, y el dueño puede pedirla desde el panel en `POST /api/machines/{machineId}/recommendations` (con su sesión; una máquina ajena responde `404`). La IA (Groq) se llama **solo desde el backend**; la máquina nunca habla con el modelo ni conoce su clave.
 
 ```json
 // POST /api/device/recommendations (header X-Machine-Key). Body opcional
@@ -393,11 +430,13 @@ El QR siempre se crea con `expiration = 360` (el mínimo de Pey; con 0 nunca ven
 
 Ruta pública para recibir eventos firmados de Pey. Se valida la firma Standard Webhooks sobre el body crudo con `webhook-id`, `webhook-timestamp` y `webhook-signature`. Devuelve `202` después de guardar el evento; la confirmación con `GET /transaction/{transactionId}` se procesa en segundo plano. Una firma inválida responde `401`.
 
-Los reenvíos del mismo `webhook-id` son idempotentes. El pago se registra en `codi_payments`: un monto base distinto no modifica la venta (`AMOUNT_MISMATCH`), un pago posterior al vencimiento cambia la venta a `PAID_AFTER_EXPIRY` (`LATE`), y los pagos posteriores a uno principal quedan como `DUPLICATE`.
+Los reenvíos del mismo `webhook-id` son idempotentes. El pago se registra en `codi_payments`: un monto base distinto no modifica la venta (`AMOUNT_MISMATCH`), un pago posterior al vencimiento, de una venta cancelada, o de una venta vencida cuando la máquina ya está en otra venta cambia la venta a `PAID_AFTER_EXPIRY` (`LATE`), y los pagos posteriores a uno principal quedan como `DUPLICATE`.
 
 ### Vencimiento de ventas
 
 Un proceso programado revisa cada 5 segundos las ventas `QR_SHOWN` y solo las marca `EXPIRED` cuando `codi_charges.expires_at` más el margen de tolerancia ya quedó atrás. La transición actualiza `closed_at` en la misma operación y libera la reserva de inventario. La máquina puede dejar de mostrar el QR antes: eso no cambia el estado de la venta, que sigue activa hasta que el QR vence en Pey.
+
+El mismo proceso borra las ventas `CREATED` que quedaron a medias y cierra como `DELIVERY_FAILED` las `PAID` sin confirmación de entrega.
 
 El margen es el mismo que usa el webhook para decidir si un pago llegó a tiempo (`APPLIED`) o tarde (`LATE`). Corre en su propio hilo, separado del reintento de webhooks.
 

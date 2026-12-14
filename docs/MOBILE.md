@@ -26,8 +26,8 @@ Estado de cada endpoint:
 | Registro | Nombre, segundo nombre (opcional), apellido, segundo apellido (opcional), email y contraseña | ✅ `POST /api/auth/register` |
 | Inicio de sesión | Email y contraseña | ✅ `POST /api/auth/login` |
 | Perfil | Ver y editar nombre y apellidos; cambiar email; eliminar cuenta | ✅ `GET /api/auth/me`, `PUT /api/peoples/me`, `PUT /api/users/me`, `DELETE /api/peoples/me` |
-| Ventas de hoy | Total de intentos, ventas pagadas, ingresos, entregadas, fallidas y vencidas por máquina | 🕓 #10 |
-| Detalle de ventas | Lista con carril, producto, monto, estado y horas (pagada y entregada) | 🕓 #10 |
+| Ventas de hoy | Total de intentos, ventas pagadas, ingresos, entregadas, fallidas y vencidas por máquina | ✅ `GET /api/dashboard/machines/{machineId}/daily-sales` |
+| Detalle de ventas | Lista con carril, producto, monto, estado y horas (pagada y entregada) | ✅ `GET /api/dashboard/machines/{machineId}/sales` |
 | Existencias por carril | Stock, reservado, disponible y estado (`OK`, `LOW`, `EMPTY`) | ✅ `GET /api/machines/{machineId}/stock` |
 
 ### Prioridad media (Propuesta B: inventario inteligente)
@@ -38,18 +38,18 @@ Estado de cada endpoint:
 | Productos | Catálogo del dueño: crear, editar, activar o desactivar y borrar (si no está en uso) | ✅ `/api/products` (ver README) |
 | Carriles | Crear, asignar o vaciar producto y precio, capacidad, umbral de aviso, habilitar o deshabilitar y borrar | ✅ `/api/machines/{machineId}/lanes` (ver README) |
 | Recargas | Registrar recarga, ajuste o merma por carril y ver su historial | ✅ `/api/machines/{machineId}/lanes/{laneId}/movements` (ver README) |
-| Devoluciones | Pagos por devolver (`PENDING`), a revisar (`REVIEW`) y hechos (`DONE`); registrar devolución con su clave SPEI | 🕓 #9 |
-| Notificaciones | Activar avisos por correo o Telegram | 🕓 #11 |
+| Devoluciones | Pagos por devolver (`PENDING`), a revisar (`REVIEW`) y hechos (`DONE`); registrar devolución con su clave SPEI | ✅ `/api/refunds` |
+| Notificaciones | Activar avisos por Telegram | ✅ `/api/notifications` |
 
 ### Opcional
 
 | Pantalla | Qué hace | Endpoints |
 |---|---|---|
-| Recomendaciones con IA | Sugerencias por hora o por lo más vendido (las pide el ESP32) | ✅ `POST /api/device/recommendations` (ver README) |
+| Recomendaciones con IA | Sugerencias por hora o por lo más vendido | ✅ `POST /api/machines/{machineId}/recommendations` (solo dueño; body opcional `{ "question" }`) |
 
 ### Modo jurado (solo lectura)
 
-Un usuario con acceso de solo lectura a una máquina (`machine_viewers`) ve ventas, existencias y detalle, sin botones de edición. Si intenta modificar algo, la API responde `404`.
+Un usuario con acceso de solo lectura a una máquina (`machine_viewers`) ve ventas, existencias y detalle, sin botones de edición. Usa las rutas de `/api/dashboard`; las demás rutas de la máquina responden `404`. `GET /api/dashboard/machines` indica con `role` (`OWNER` o `VIEWER`) qué puede hacer en cada una.
 
 ---
 
@@ -133,6 +133,69 @@ Sin ubicar, `latitude` y `longitude` llegan en `null`. `online` significa latido
 
 Las fechas llegan sin zona, en hora de Ciudad de México, y el "día" de los reportes de ventas es el día en esa zona.
 
+### Panel — `/api/dashboard/machines` (dueño y jurado)
+
+| Método | Ruta | Parámetros |
+|---|---|---|
+| `GET` | `` | — |
+| `GET` | `/{machineId}/daily-sales` | `from`, `to` (`AAAA-MM-DD`). Por defecto los últimos 7 días; máximo 92 |
+| `GET` | `/{machineId}/product-sales` | — |
+| `GET` | `/{machineId}/sales` | `limit` de 1 a 200; por defecto 50 |
+| `GET` | `/{machineId}/stock` | — |
+
+Todas devuelven un arreglo.
+
+```json
+// daily-sales
+[{ "date": "2026-12-14", "attempts": 8, "paidCount": 5, "revenue": 77.50, "deliveredCount": 4,
+   "deliveryFailedCount": 1, "expiredCount": 3, "paidAfterExpiryCount": 0, "pendingRefundCount": 1,
+   "pendingRefundAmount": 15.50, "refundedCount": 0, "refundedAmount": 0.00 }]
+
+// product-sales
+[{ "productId": 1, "productName": "Agua", "unitsSold": 12, "revenue": 186.00 }]
+
+// sales
+[{ "saleId": 42, "laneNumber": 1, "productName": "Agua", "amount": 15.50, "status": "DELIVERED",
+   "createdAt": "2026-12-14T10:00:00", "paidAt": "2026-12-14T10:00:20", "closedAt": "2026-12-14T10:00:26",
+   "transactionId": "...", "peyPaidAt": "2026-12-14T10:00:19", "refundedAt": null,
+   "pendingRefundCount": 0, "secondsPaidToDelivered": 6.0 }]
+
+// stock
+[{ "laneId": 1, "laneNumber": 1, "productId": 1, "productName": "Agua", "price": 15.50, "capacity": 10,
+   "lowStockThreshold": 2, "enabled": true, "stock": 5, "reserved": 0, "available": 5, "status": "OK" }]
+```
+
+### Jurado — `/api/machines/{machineId}/viewers` (solo dueño)
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `` | `[{ "userId", "email", "createdAt" }]` |
+| `POST` | `` | `{ "email" }` de una cuenta ya registrada → `201` |
+| `DELETE` | `/{userId}` | Quita el acceso → `204` |
+
+### Devoluciones — `/api/refunds`
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `?status=PENDING\|REVIEW\|DONE` | Sin `status`, todas |
+| `POST` | `/{paymentId}` | `{ "reference": "<clave de rastreo SPEI>" }`. La devolución se hace fuera de la app; aquí solo se registra |
+
+```json
+[{ "paymentId": 9, "saleId": 42, "machineId": 7, "laneNumber": 1, "saleStatus": "DELIVERY_FAILED",
+   "outcome": "APPLIED", "amount": 15.50, "amountTotal": 15.50, "transactionId": "...", "trackingKey": "...",
+   "paidAt": "2026-12-14T10:00:19", "refundedAt": null, "refundReference": null, "status": "PENDING" }]
+```
+
+### Notificaciones — `/api/notifications`
+
+Los avisos se envían **solo por Telegram**. `notifyEmail` se guarda, pero no se envía correo.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/settings` | `{ "notifyEmail": false, "telegramChatId": "123456789" }` |
+| `PUT` | `/settings` | Mismos campos; `telegramChatId` vacío lo quita |
+| `POST` | `/test` | `{ "sent": true, "detail": "..." }` |
+
 ---
 
 ## 4. Errores
@@ -160,7 +223,7 @@ Todas las respuestas de error tienen la misma forma y el mensaje viene en españ
 
 - **Dinero:** llega como número decimal (`15.50`). Parsearlo como decimal exacto (`Decimal` en Dart, `BigDecimal` en Kotlin), **nunca** `double` para sumar. Mostrar en MXN con dos decimales.
 - **Fechas:** `createdAt` y similares llegan sin zona (`2026-12-07T10:00:00`) en la hora del servidor (Ciudad de México). Mostrarlas tal cual.
-- **Estados de venta:** `CREATED`, `QR_SHOWN`, `PAID`, `DELIVERED`, `DELIVERY_FAILED`, `EXPIRED`, `PAID_AFTER_EXPIRY`. Sugerencia de texto:
+- **Estados de venta:** `CREATED`, `QR_SHOWN`, `PAID`, `DELIVERED`, `DELIVERY_FAILED`, `EXPIRED`, `PAID_AFTER_EXPIRY`, `CANCELLED`. Sugerencia de texto:
 
   | Estado | Texto | Color |
   |---|---|---|
@@ -168,6 +231,7 @@ Todas las respuestas de error tienen la misma forma y el mensaje viene en españ
   | `PAID` | Pagada, entregando | Azul |
   | `QR_SHOWN` / `CREATED` | Esperando pago | Gris |
   | `EXPIRED` | Vencida | Gris |
+  | `CANCELLED` | Cancelada | Gris |
   | `DELIVERY_FAILED` | Pagada sin entregar (revisar) | Rojo |
   | `PAID_AFTER_EXPIRY` | Pago tardío: devolución pendiente | Naranja |
 
@@ -189,6 +253,6 @@ Todas las respuestas de error tienen la misma forma y el mensaje viene en españ
 
 ## 7. Lo que falta acordar con el backend
 
-- Contrato JSON de cada endpoint 🕓 (se documenta al cerrar su issue).
+- Recomendaciones con IA (#13).
 - URL pública del backend desplegado (#12).
 - Usuario de prueba para el jurado.
