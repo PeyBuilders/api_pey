@@ -1,5 +1,14 @@
 package com.pey.api.features.sales.infrastructure.dependencies;
 
+import com.pey.api.features.machines.domain.services.MachineAuthenticator;
+import com.pey.api.features.sales.application.services.SaleDeliveryRecorder;
+import com.pey.api.features.sales.application.usecases.ReportDeviceDelivery;
+import com.pey.api.features.sales.application.usecases.GetActiveMachineSale;
+import com.pey.api.features.sales.application.usecases.ConfirmMachineSaleDelivery;
+import com.pey.api.features.sales.domain.repositories.MachineSaleRepository;
+import com.pey.api.features.sales.infrastructure.adapters.MySQLMachineSaleRepository;
+import com.pey.api.features.sales.infrastructure.controllers.DeviceDeliveryController;
+import com.pey.api.features.sales.infrastructure.controllers.MachineSaleDeviceController;
 import com.pey.api.features.products.domain.repositories.ProductRepository;
 import com.pey.api.features.sales.application.services.SaleReserver;
 import com.pey.api.features.sales.application.usecases.CancelDeviceSale;
@@ -107,5 +116,45 @@ public class SalesDependencies {
                                                      GetDeviceSale getDeviceSale, CancelDeviceSale cancelDeviceSale,
                                                      RequestReader reader) {
         return new DeviceSaleController(getDeviceConfig, startSale, getDeviceSale, cancelDeviceSale, reader);
+    }
+
+    @Bean
+    public MachineSaleRepository machineSaleRepository(JdbcTemplate jdbcTemplate) {
+        return new MySQLMachineSaleRepository(jdbcTemplate);
+    }
+
+    @Bean
+    public SaleDeliveryRecorder saleDeliveryRecorder(MachineSaleRepository saleRepository,
+                                                     TransactionRunner transactionRunner, Clock clock) {
+        return new SaleDeliveryRecorder(saleRepository, transactionRunner, clock);
+    }
+
+    @Bean
+    public ReportDeviceDelivery reportDeviceDelivery(DeviceAccess deviceAccess, SaleDeliveryRecorder recorder) {
+        return new ReportDeviceDelivery(deviceAccess, recorder);
+    }
+
+    @Bean
+    public DeviceDeliveryController deviceDeliveryController(ReportDeviceDelivery reportDeviceDelivery,
+                                                             RequestReader reader) {
+        return new DeviceDeliveryController(reportDeviceDelivery, reader);
+    }
+
+    @Bean
+    public GetActiveMachineSale getActiveMachineSale(DeviceAccess deviceAccess, MachineSaleRepository saleRepository) {
+        return new GetActiveMachineSale(deviceAccess, saleRepository);
+    }
+
+    @Bean
+    public ConfirmMachineSaleDelivery confirmMachineSaleDelivery(MachineAuthenticator authenticator,
+                                                                 SaleDeliveryRecorder recorder) {
+        return new ConfirmMachineSaleDelivery(authenticator, recorder);
+    }
+
+    @Bean
+    public MachineSaleDeviceController machineSaleDeviceController(GetActiveMachineSale getActiveMachineSale,
+                                                                   ConfirmMachineSaleDelivery confirmDelivery,
+                                                                   RequestReader reader) {
+        return new MachineSaleDeviceController(getActiveMachineSale, confirmDelivery, reader);
     }
 }

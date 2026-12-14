@@ -1,5 +1,6 @@
 package com.pey.api.features.dashboard.infrastructure.dependencies;
 
+import com.pey.api.features.dashboard.infrastructure.adapters.SalesReportJpaRepository;
 import com.pey.api.core.web.RequestReader;
 import com.pey.api.features.dashboard.application.services.MachineAccess;
 import com.pey.api.features.dashboard.application.usecases.AddMachineViewer;
@@ -35,7 +36,7 @@ public class DashboardDependencies {
     }
 
     @Bean
-    public SalesReportRepository salesReportRepository(MachineViewerJpaRepository jpaRepository) {
+    public SalesReportRepository salesReportRepository(SalesReportJpaRepository jpaRepository) {
         return new MySQLSalesReportRepository(jpaRepository);
     }
 

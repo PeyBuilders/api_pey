@@ -1,4 +1,4 @@
-package com.pey.api.features.machines.application.dto.request;
+package com.pey.api.features.sales.application.dto.request;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;

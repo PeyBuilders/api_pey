@@ -1,4 +1,4 @@
-package com.pey.api.features.machines.domain.exceptions;
+package com.pey.api.features.sales.domain.exceptions;
 
 public class MachineSaleNotPaidException extends MachineSaleNotPendingException {
 }

@@ -1,6 +1,6 @@
-package com.pey.api.features.machines.application.dto.response;
+package com.pey.api.features.sales.application.dto.response;
 
-import com.pey.api.features.machines.domain.entities.PendingMachineSale;
+import com.pey.api.features.sales.domain.entities.PendingMachineSale;
 
 public record ActiveMachineSaleResponse(Long saleId, String status, int laneNumber) {
     public static ActiveMachineSaleResponse from(PendingMachineSale sale) {

@@ -1,10 +1,10 @@
-package com.pey.api.features.machines.application.services;
+package com.pey.api.features.sales.application.services;
 
 import com.pey.api.core.transaction.TransactionRunner;
-import com.pey.api.features.machines.application.dto.response.ConfirmMachineSaleResponse;
+import com.pey.api.features.sales.application.dto.response.ConfirmMachineSaleResponse;
 import com.pey.api.features.machines.domain.entities.Machine;
-import com.pey.api.features.machines.domain.entities.SaleDeliveryConfirmation;
-import com.pey.api.features.machines.domain.repositories.MachineSaleRepository;
+import com.pey.api.features.sales.domain.entities.SaleDeliveryConfirmation;
+import com.pey.api.features.sales.domain.repositories.MachineSaleRepository;
 import lombok.RequiredArgsConstructor;
 import java.time.Clock;
 import java.time.LocalDateTime;

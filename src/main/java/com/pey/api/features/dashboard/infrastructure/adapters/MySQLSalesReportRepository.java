@@ -13,7 +13,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MySQLSalesReportRepository implements SalesReportRepository {
 
-    private final MachineViewerJpaRepository jpaRepository;
+    private final SalesReportJpaRepository jpaRepository;
 
     @Override
     public List<DailySales> findDailySales(Long machineId, DateRange range) {

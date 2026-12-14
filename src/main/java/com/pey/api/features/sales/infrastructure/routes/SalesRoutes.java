@@ -1,5 +1,10 @@
 package com.pey.api.features.sales.infrastructure.routes;
 
+import com.pey.api.features.sales.domain.exceptions.MachineSaleNotFoundException;
+import com.pey.api.features.sales.domain.exceptions.MachineSaleNotPaidException;
+import com.pey.api.features.sales.domain.exceptions.MachineSaleResultConflictException;
+import com.pey.api.features.sales.infrastructure.controllers.DeviceDeliveryController;
+import com.pey.api.features.sales.infrastructure.controllers.MachineSaleDeviceController;
 import com.pey.api.core.exception.BusinessException;
 import com.pey.api.core.exception.ValidationException;
 import com.pey.api.core.web.DeviceError;
@@ -53,6 +58,38 @@ public class SalesRoutes {
                         error(PaymentProviderException.class, 502, "pago_no_disponible", "No se pudo generar el cobro"),
                         error(HttpMessageNotReadableException.class, 400, "cuerpo_invalido", "El cuerpo de la petición no es válido"),
                         error(BusinessException.class, 400, "cuerpo_invalido", "El cuerpo de la petición no es válido"))))
+                .build();
+    }
+
+    @Bean
+    public RouterFunction<ServerResponse> deviceDeliveryRouter(DeviceDeliveryController controller) {
+        return route()
+                .POST(CONTRACT_BASE + "/ventas/{ventaId}/entrega", controller::report)
+                .filter(new DeviceErrorFilter(Map.of(
+                        InvalidMachineKeyException.class,
+                        new DeviceError(401, "clave_invalida", "Clave de máquina inválida"),
+                        MachineNotFoundException.class,
+                        new DeviceError(404, "maquina_no_encontrada", "Máquina no encontrada"),
+                        MachineSaleNotFoundException.class,
+                        new DeviceError(404, "venta_no_encontrada", "Venta no encontrada"),
+                        MachineSaleNotPaidException.class,
+                        new DeviceError(409, "no_pagada", "La venta no está pagada"),
+                        MachineSaleResultConflictException.class,
+                        new DeviceError(409, "entrega_distinta", "La venta ya se cerró con otro resultado"),
+                        ValidationException.class,
+                        new DeviceError(400, "resultado_invalido", "El resultado debe ser entregado o fallo"),
+                        HttpMessageNotReadableException.class,
+                        new DeviceError(400, "cuerpo_invalido", "El cuerpo de la petición no es válido"),
+                        BusinessException.class,
+                        new DeviceError(400, "cuerpo_invalido", "El cuerpo de la petición no es válido"))))
+                .build();
+    }
+
+    @Bean
+    public RouterFunction<ServerResponse> machineSaleDeviceRouter(MachineSaleDeviceController controller) {
+        return route()
+                .GET("/api/device/sales/active", controller::getActiveSale)
+                .POST("/api/device/sales/confirm-delivery", controller::confirmSaleDelivery)
                 .build();
     }
 

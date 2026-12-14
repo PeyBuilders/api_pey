@@ -1,9 +1,9 @@
-package com.pey.api.features.machines.infrastructure.controllers;
+package com.pey.api.features.sales.infrastructure.controllers;
 
 import com.pey.api.core.web.DeviceKeyHeader;
 import com.pey.api.core.web.RequestReader;
-import com.pey.api.features.machines.application.dto.request.ReportDeviceDeliveryRequest;
-import com.pey.api.features.machines.application.usecases.ReportDeviceDelivery;
+import com.pey.api.features.sales.application.dto.request.ReportDeviceDeliveryRequest;
+import com.pey.api.features.sales.application.usecases.ReportDeviceDelivery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.servlet.function.ServerRequest;
 import org.springframework.web.servlet.function.ServerResponse;
