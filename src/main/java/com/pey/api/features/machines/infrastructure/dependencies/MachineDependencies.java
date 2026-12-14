@@ -1,5 +1,10 @@
 package com.pey.api.features.machines.infrastructure.dependencies;
 
+import com.pey.api.features.machines.application.services.SaleDeliveryRecorder;
+import com.pey.api.features.machines.application.usecases.ReportDeviceDelivery;
+import com.pey.api.features.machines.domain.services.DeviceAccess;
+import com.pey.api.features.machines.domain.services.MachinePresence;
+import com.pey.api.features.machines.infrastructure.controllers.DeviceDeliveryController;
 import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.core.web.RequestReader;
 import com.pey.api.features.machines.application.services.MachineResponder;
@@ -126,9 +131,36 @@ public class MachineDependencies {
     }
 
     @Bean
-    public RecordHeartbeat recordHeartbeat(MachineAuthenticator authenticator, MachineStatusRepository statusRepository,
+    public RecordHeartbeat recordHeartbeat(MachineAuthenticator authenticator, MachinePresence presence) {
+        return new RecordHeartbeat(authenticator, presence);
+    }
+
+    @Bean
+    public MachinePresence machinePresence(MachineStatusRepository statusRepository,
                                            MachineEventRepository eventRepository, Clock clock) {
-        return new RecordHeartbeat(authenticator, statusRepository, eventRepository, clock);
+        return new MachinePresence(statusRepository, eventRepository, clock);
+    }
+
+    @Bean
+    public DeviceAccess deviceAccess(MachineAuthenticator authenticator, MachinePresence presence) {
+        return new DeviceAccess(authenticator, presence);
+    }
+
+    @Bean
+    public SaleDeliveryRecorder saleDeliveryRecorder(MachineSaleRepository saleRepository,
+                                                     TransactionRunner transactionRunner, Clock clock) {
+        return new SaleDeliveryRecorder(saleRepository, transactionRunner, clock);
+    }
+
+    @Bean
+    public ReportDeviceDelivery reportDeviceDelivery(DeviceAccess deviceAccess, SaleDeliveryRecorder recorder) {
+        return new ReportDeviceDelivery(deviceAccess, recorder);
+    }
+
+    @Bean
+    public DeviceDeliveryController deviceDeliveryController(ReportDeviceDelivery reportDeviceDelivery,
+                                                             RequestReader reader) {
+        return new DeviceDeliveryController(reportDeviceDelivery, reader);
     }
 
     @Bean
@@ -141,13 +173,9 @@ public class MachineDependencies {
     }
 
     @Bean
-    public ConfirmMachineSaleDelivery confirmMachineSaleDelivery(
-            MachineAuthenticator authenticator,
-            MachineSaleRepository saleRepository,
-            TransactionRunner transactionRunner,
-            Clock clock
-    ) {
-        return new ConfirmMachineSaleDelivery(authenticator, saleRepository, transactionRunner, clock);
+    public ConfirmMachineSaleDelivery confirmMachineSaleDelivery(MachineAuthenticator authenticator,
+                                                                 SaleDeliveryRecorder recorder) {
+        return new ConfirmMachineSaleDelivery(authenticator, recorder);
     }
 
     @Bean

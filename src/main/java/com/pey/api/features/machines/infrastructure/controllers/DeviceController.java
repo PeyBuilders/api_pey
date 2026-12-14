@@ -1,5 +1,6 @@
 package com.pey.api.features.machines.infrastructure.controllers;
 
+import com.pey.api.core.web.DeviceKeyHeader;
 import com.pey.api.core.web.RequestReader;
 import com.pey.api.features.machines.application.dto.request.ConfirmMachineSaleRequest;
 import com.pey.api.features.machines.application.dto.request.HeartbeatRequest;
@@ -15,8 +16,6 @@ import org.springframework.web.servlet.function.ServerResponse;
 
 @RequiredArgsConstructor
 public class DeviceController {
-    public static final String MACHINE_KEY_HEADER = "X-Machine-Key";
-
     private final RecordHeartbeat recordHeartbeat;
     private final ReportMachineEvent reportMachineEvent;
     private final GetActiveMachineSale getActiveMachineSale;
@@ -44,6 +43,6 @@ public class DeviceController {
     }
 
     private String machineKey(ServerRequest request) {
-        return request.headers().firstHeader(MACHINE_KEY_HEADER);
+        return DeviceKeyHeader.from(request);
     }
 }

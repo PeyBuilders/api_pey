@@ -224,6 +224,10 @@ CREATE TABLE stock_movements (
 --    CREATED -> QR_SHOWN -> PAID -> DELIVERED
 --    QR_SHOWN -> EXPIRED   |   PAID -> DELIVERY_FAILED
 --    EXPIRED -> PAID_AFTER_EXPIRY
+--    CREATED / QR_SHOWN -> CANCELLED (la canceló el dispositivo; si luego llega
+--    el pago pasa a PAID_AFTER_EXPIRY y queda como devolución pendiente).
+--    PAID -> DELIVERY_FAILED también ocurre solo, con auto_closed = 1, cuando el
+--    dispositivo no confirma la entrega a tiempo; un reporte tardío lo corrige.
 --    Vencimiento (regla del backend, no de la BD): la venta pasa a EXPIRED
 --      SOLO cuando ya venció su QR, es decir NOW() > codi_charges.expires_at
 --      + margen (unos segundos de tolerancia por el retraso del webhook).
@@ -254,12 +258,13 @@ CREATE TABLE sales (
   product_id  BIGINT        NOT NULL COMMENT 'Producto vendido; el carril puede cambiar después',
   amount      DECIMAL(19,2) NOT NULL,
   status      ENUM('CREATED','QR_SHOWN','PAID','DELIVERED','DELIVERY_FAILED','EXPIRED',
-                   'PAID_AFTER_EXPIRY')  -- debe existir igual en el enum de Java
+                   'PAID_AFTER_EXPIRY','CANCELLED')  -- debe existir igual en el enum de Java
               NOT NULL DEFAULT 'CREATED',
   qr_shown_at DATETIME(6)   NULL,
   paid_at     DATETIME(6)   NULL COMMENT 'Cuando el backend aceptó el pago; NULL = sin pagar',
   closed_at   DATETIME(6)   NULL COMMENT 'Se llena al llegar a DELIVERED, DELIVERY_FAILED o EXPIRED (PAID_AFTER_EXPIRY lo conserva)',
   created_at  DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  auto_closed TINYINT(1)    NOT NULL DEFAULT 0 COMMENT 'La cerro el backend porque el dispositivo no confirmo la entrega',
   active_lane_id BIGINT AS (IF(status IN ('CREATED','QR_SHOWN','PAID'), lane_id, NULL)) STORED,
   PRIMARY KEY (id),
   CONSTRAINT uq_sales_active_lane UNIQUE (active_lane_id),
@@ -280,8 +285,8 @@ CREATE TABLE sales (
     OR (status NOT IN ('PAID','DELIVERED','DELIVERY_FAILED','PAID_AFTER_EXPIRY') AND paid_at IS NULL)
   ),
   CONSTRAINT ck_sales_closed  CHECK (
-    (status IN ('DELIVERED','DELIVERY_FAILED','EXPIRED','PAID_AFTER_EXPIRY') AND closed_at IS NOT NULL)
-    OR (status NOT IN ('DELIVERED','DELIVERY_FAILED','EXPIRED','PAID_AFTER_EXPIRY') AND closed_at IS NULL)
+    (status IN ('DELIVERED','DELIVERY_FAILED','EXPIRED','PAID_AFTER_EXPIRY','CANCELLED') AND closed_at IS NOT NULL)
+    OR (status NOT IN ('DELIVERED','DELIVERY_FAILED','EXPIRED','PAID_AFTER_EXPIRY','CANCELLED') AND closed_at IS NULL)
   )
 ) ENGINE=InnoDB;
 
@@ -435,8 +440,8 @@ CREATE TABLE ai_recommendations (
 -- PAID_AFTER_EXPIRY tampoco: se pagó, pero el producto nunca salió.
 -- Las alertas (LOW_STOCK / EMPTY) NO se guardan en una tabla: el backend las
 -- emite cuando stock_status cambia de OK a LOW o de LOW a EMPTY tras una venta.
--- reserved = venta activa que aún no se paga (CREATED / QR_SHOWN); available
--- es lo que se puede vender. Antes de crear una venta el backend exige available > 0.
+-- reserved = venta activa (CREATED / QR_SHOWN / PAID); el stock solo baja con
+-- DELIVERED. available es lo que se puede vender. Antes de crear una venta el backend exige available > 0.
 CREATE OR REPLACE VIEW v_lane_stock AS
 SELECT t.*,
        t.stock - t.reserved AS available,
@@ -449,10 +454,10 @@ FROM (
          CAST(
            COALESCE((SELECT SUM(sm.quantity_delta) FROM stock_movements sm WHERE sm.lane_id = l.id), 0)
            - (SELECT COUNT(*) FROM sales s
-               WHERE s.lane_id = l.id AND s.status IN ('PAID','DELIVERED'))
+               WHERE s.lane_id = l.id AND s.status = 'DELIVERED')
          AS SIGNED) AS stock,
          (SELECT COUNT(*) FROM sales s
-           WHERE s.lane_id = l.id AND s.status IN ('CREATED','QR_SHOWN')) AS reserved
+           WHERE s.lane_id = l.id AND s.status IN ('CREATED','QR_SHOWN','PAID')) AS reserved
   FROM lanes l
   LEFT JOIN products p ON p.id = l.product_id
 ) t;
