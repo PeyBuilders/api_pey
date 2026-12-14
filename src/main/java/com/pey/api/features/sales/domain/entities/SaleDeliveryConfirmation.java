@@ -1,9 +1,9 @@
-package com.pey.api.features.machines.domain.entities;
+package com.pey.api.features.sales.domain.entities;
 
-import com.pey.api.features.machines.domain.exceptions.MachineSaleNotFoundException;
-import com.pey.api.features.machines.domain.exceptions.MachineSaleNotPaidException;
-import com.pey.api.features.machines.domain.exceptions.MachineSaleNotPendingException;
-import com.pey.api.features.machines.domain.exceptions.MachineSaleResultConflictException;
+import com.pey.api.features.sales.domain.exceptions.MachineSaleNotFoundException;
+import com.pey.api.features.sales.domain.exceptions.MachineSaleNotPaidException;
+import com.pey.api.features.sales.domain.exceptions.MachineSaleNotPendingException;
+import com.pey.api.features.sales.domain.exceptions.MachineSaleResultConflictException;
 import java.util.Optional;
 import java.util.function.Supplier;
 

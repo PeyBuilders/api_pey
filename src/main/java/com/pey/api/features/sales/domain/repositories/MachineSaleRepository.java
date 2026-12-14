@@ -1,7 +1,7 @@
-package com.pey.api.features.machines.domain.repositories;
+package com.pey.api.features.sales.domain.repositories;
 
-import com.pey.api.features.machines.domain.entities.PendingMachineSale;
-import com.pey.api.features.machines.domain.entities.SaleDeliveryConfirmation;
+import com.pey.api.features.sales.domain.entities.PendingMachineSale;
+import com.pey.api.features.sales.domain.entities.SaleDeliveryConfirmation;
 
 import java.time.LocalDateTime;
 import java.util.Optional;

@@ -1,10 +1,10 @@
-package com.pey.api.features.machines.application.usecases;
+package com.pey.api.features.sales.application.usecases;
 
-import com.pey.api.features.machines.application.dto.request.ReportDeviceDeliveryRequest;
-import com.pey.api.features.machines.application.dto.response.DeviceDeliveryResponse;
-import com.pey.api.features.machines.application.services.SaleDeliveryRecorder;
+import com.pey.api.features.sales.application.dto.request.ReportDeviceDeliveryRequest;
+import com.pey.api.features.sales.application.dto.response.DeviceDeliveryResponse;
+import com.pey.api.features.sales.application.services.SaleDeliveryRecorder;
 import com.pey.api.features.machines.domain.entities.Machine;
-import com.pey.api.features.machines.domain.exceptions.MachineSaleNotFoundException;
+import com.pey.api.features.sales.domain.exceptions.MachineSaleNotFoundException;
 import com.pey.api.features.machines.domain.services.DeviceAccess;
 import com.pey.api.features.machines.domain.services.DeviceIds;
 import lombok.RequiredArgsConstructor;

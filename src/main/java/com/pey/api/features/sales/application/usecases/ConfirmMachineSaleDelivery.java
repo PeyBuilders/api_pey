@@ -1,8 +1,8 @@
-package com.pey.api.features.machines.application.usecases;
+package com.pey.api.features.sales.application.usecases;
 
-import com.pey.api.features.machines.application.dto.request.ConfirmMachineSaleRequest;
-import com.pey.api.features.machines.application.dto.response.ConfirmMachineSaleResponse;
-import com.pey.api.features.machines.application.services.SaleDeliveryRecorder;
+import com.pey.api.features.sales.application.dto.request.ConfirmMachineSaleRequest;
+import com.pey.api.features.sales.application.dto.response.ConfirmMachineSaleResponse;
+import com.pey.api.features.sales.application.services.SaleDeliveryRecorder;
 import com.pey.api.features.machines.domain.entities.Machine;
 import com.pey.api.features.machines.domain.services.MachineAuthenticator;
 import lombok.RequiredArgsConstructor;

@@ -39,7 +39,7 @@ Estado de cada endpoint:
 | Carriles | Crear, asignar o vaciar producto y precio, capacidad, umbral de aviso, habilitar o deshabilitar y borrar | ✅ `/api/machines/{machineId}/lanes` (ver README) |
 | Recargas | Registrar recarga, ajuste o merma por carril y ver su historial | ✅ `/api/machines/{machineId}/lanes/{laneId}/movements` (ver README) |
 | Devoluciones | Pagos por devolver (`PENDING`), a revisar (`REVIEW`) y hechos (`DONE`); registrar devolución con su clave SPEI | ✅ `/api/refunds` |
-| Notificaciones | Activar avisos por Telegram | ✅ `/api/notifications` |
+| Notificaciones | Activar avisos por Telegram o correo | ✅ `/api/notifications` |
 
 ### Opcional
 
@@ -143,7 +143,7 @@ Las fechas llegan sin zona, en hora de Ciudad de México, y el "día" de los rep
 | `GET` | `/{machineId}/sales` | `limit` de 1 a 200; por defecto 50 |
 | `GET` | `/{machineId}/stock` | — |
 
-Todas devuelven un arreglo.
+Todas devuelven un arreglo. Para el jurado, `transactionId` y `peyPaidAt` del detalle llegan en `null`.
 
 ```json
 // daily-sales
@@ -188,7 +188,7 @@ Todas devuelven un arreglo.
 
 ### Notificaciones — `/api/notifications`
 
-Los avisos se envían **solo por Telegram**. `notifyEmail` se guarda, pero no se envía correo.
+Los avisos se envían por Telegram y, con `notifyEmail: true`, también al correo de la cuenta (requiere SMTP configurado en el servidor).
 
 | Método | Ruta | Descripción |
 |---|---|---|

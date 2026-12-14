@@ -1,8 +1,8 @@
-package com.pey.api.features.machines.infrastructure.adapters;
+package com.pey.api.features.sales.infrastructure.adapters;
 
-import com.pey.api.features.machines.domain.entities.PendingMachineSale;
-import com.pey.api.features.machines.domain.entities.SaleDeliveryConfirmation;
-import com.pey.api.features.machines.domain.repositories.MachineSaleRepository;
+import com.pey.api.features.sales.domain.entities.PendingMachineSale;
+import com.pey.api.features.sales.domain.entities.SaleDeliveryConfirmation;
+import com.pey.api.features.sales.domain.repositories.MachineSaleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 

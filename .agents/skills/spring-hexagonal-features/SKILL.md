@@ -86,7 +86,7 @@ Verifica siempre con el script (ver "Verificación").
 - Lanza `NotFoundException`, `BusinessException`, `UnauthorizedException` de `core` para errores de aplicación.
 
 ### infrastructure
-- **adapters**: `XJpaEntity` (solo la tabla, `@PrePersist` para `createdAt`), `XJpaRepository extends JpaRepository`, `XMapper` (clase `final` con `toEntity`/`toDomain` estáticos), `MySQLXRepository implements XRepository`. Dinero en `BigDecimal` con `precision = 19, scale = 2`; enums con `@Enumerated(EnumType.STRING)`.
+- **adapters**: `XJpaEntity` (solo la tabla, `@PrePersist` para `createdAt`), `XJpaRepository extends JpaRepository`, `XMapper` (clase `final` con `toEntity`/`toDomain` estáticos), `MySQLXRepository implements XRepository`. Dinero en `BigDecimal` con `precision = 19, scale = 2`; enums con `@Enumerated(EnumType.STRING)`. `JdbcTemplate` se acepta en un `MySQLXRepository` cuando JPA no basta: vistas, `SELECT ... FOR UPDATE`, actualizaciones condicionales o consultas sin entidad.
 - **controllers**: clases normales (sin `@RestController`) con métodos `ServerResponse x(ServerRequest request)`. Usan `RequestReader` para `body(request, X.class)` (lee y valida), `pathId(request, "id")` y `userId(request)`. 201 para creaciones, 204 para borrados.
 - **routes**: `@Configuration` con un `@Bean RouterFunction<ServerResponse>` usando `route().path("/api/x", r -> r.GET(...).POST(...))`. Si hay rutas públicas, otro `@Bean PublicRoutes`.
 - **dependencies**: `@Configuration XDependencies` que construye con `new` y `@Bean`: adaptador → services → casos de uso → controller. Aquí se inyectan los repositorios de otras features. Es el equivalente al `dependencies.go` del usuario.

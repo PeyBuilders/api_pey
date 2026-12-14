@@ -35,6 +35,7 @@ Las reglas de arquitectura están en la skill `.agents/skills/spring-hexagonal-f
   - `services/`: lógica compartida. Sin anotaciones de Spring.
 - **infrastructure:**
   - `adapters/`: `XJpaEntity`, `XJpaRepository`, `XMapper`, `MySQLXRepository`.
+  - `JdbcTemplate` se acepta en un `MySQLXRepository` cuando JPA no basta: vistas, `SELECT ... FOR UPDATE`, actualizaciones condicionales o consultas sin entidad.
   - `controllers/`: handlers `ServerRequest → ServerResponse` con `RequestReader`.
   - `routes/`: `RouterFunction` + `PublicRoutes` si hay rutas públicas.
   - `dependencies/`: `@Configuration` con `@Bean` que construye todo.

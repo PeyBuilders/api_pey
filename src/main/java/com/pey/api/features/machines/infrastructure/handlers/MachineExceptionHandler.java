@@ -1,7 +1,6 @@
 package com.pey.api.features.machines.infrastructure.handlers;
 
 import com.pey.api.core.exception.ErrorResponse;
-import com.pey.api.features.machines.domain.exceptions.MachineSaleNotPendingException;
 import com.pey.api.features.machines.domain.exceptions.InvalidMachineKeyException;
 import com.pey.api.features.machines.domain.exceptions.MachineNameTakenException;
 import com.pey.api.features.machines.domain.exceptions.MachineNotFoundException;
@@ -15,12 +14,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class MachineExceptionHandler {
-
-    @ExceptionHandler(MachineSaleNotPendingException.class)
-    public ResponseEntity<ErrorResponse> handleSaleNotPending(MachineSaleNotPendingException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ErrorResponse.of(400, "La venta no está pendiente para esta máquina"));
-    }
 
     @ExceptionHandler(MachineNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(MachineNotFoundException ex) {

@@ -1,5 +1,10 @@
 package com.pey.api.features.notifications.infrastructure.dependencies;
 
+import com.pey.api.features.notifications.infrastructure.adapters.EmailAlertSender;
+import com.pey.api.features.notifications.infrastructure.properties.MailProperties;
+import com.pey.api.features.users.domain.repositories.UserRepository;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import java.util.Map;
 import com.pey.api.core.web.RequestReader;
 import com.pey.api.features.notifications.application.usecases.CheckAlerts;
 import com.pey.api.features.notifications.application.usecases.GetMyNotificationSettings;
@@ -33,7 +38,7 @@ import java.time.Duration;
 
 @Slf4j
 @Configuration
-@EnableConfigurationProperties(TelegramProperties.class)
+@EnableConfigurationProperties({TelegramProperties.class, MailProperties.class})
 public class NotificationDependencies {
 
     @Bean
@@ -52,7 +57,32 @@ public class NotificationDependencies {
     }
 
     @Bean
-    public AlertSender alertSender(TelegramProperties properties) {
+    public AlertSender alertSender(TelegramProperties properties, MailProperties mail, UserRepository userRepository) {
+        AlertSender telegram = telegramSender(properties);
+        if (!mail.hasHost()) {
+            log.info("SMTP_HOST vacío: no se envían avisos por correo");
+            return telegram;
+        }
+        return new EmailAlertSender(mailSender(mail), mail.sender(), userRepository, telegram);
+    }
+
+    private JavaMailSenderImpl mailSender(MailProperties mail) {
+        JavaMailSenderImpl sender = new JavaMailSenderImpl();
+        sender.setHost(mail.host());
+        sender.setPort(mail.port());
+        sender.setUsername(mail.username());
+        sender.setPassword(mail.password());
+        sender.getJavaMailProperties().putAll(Map.of(
+                "mail.smtp.auth", String.valueOf(mail.username() != null && !mail.username().isBlank()),
+                "mail.smtp.starttls.enable", "true",
+                "mail.smtp.starttls.required", String.valueOf(mail.username() != null && !mail.username().isBlank()),
+                "mail.smtp.connectiontimeout", "5000",
+                "mail.smtp.timeout", "10000",
+                "mail.smtp.writetimeout", "10000"));
+        return sender;
+    }
+
+    private AlertSender telegramSender(TelegramProperties properties) {
         AlertSender logSender = new LogAlertSender();
         if (!properties.hasToken()) {
             log.info("TELEGRAM_BOT_TOKEN vacío: los avisos solo se escribirán en el log");
