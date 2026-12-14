@@ -50,8 +50,11 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `SALES_EXPIRATION_MARGIN_SECONDS` | Tolerancia en segundos después de `expires_at` antes de vencer una venta o marcar un pago como tardío | `15` |
    | `SALES_EXPIRATION_POLL_INTERVAL` | Cada cuántos milisegundos se revisan las ventas por vencer | `5000` |
    | `DELIVERY_CONFIRMATION_TIMEOUT_SECONDS` | Segundos que una venta pagada espera la confirmación de entrega antes de cerrarse como `DELIVERY_FAILED` | `300` |
-| `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
-| `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
+   | `GROQ_API_KEY` | API key de Groq para las recomendaciones (console.groq.com/keys). Vacía: se recomienda solo por ventas | — |
+   | `GROQ_MODEL` | Modelo de Groq para las recomendaciones. Consulta los disponibles con `GET https://api.groq.com/openai/v1/models` | `openai/gpt-oss-20b` |
+   | `GROQ_REASONING_EFFORT` | Cuánto "piensa" el modelo antes de responder (`low`, `medium`, `high`; en Qwen también `none`). Vacío: no se envía | `low` |
+   | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
+   | `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
 
 > `.env` está en `.gitignore`. Nunca lo subas al repositorio; sube solo `.env.example`.
 
@@ -380,6 +383,7 @@ Siguen disponibles, con `X-Maquina-Clave` o `X-Machine-Key`. El firmware nuevo n
 | `POST` | `/sales` | `{ "laneNumber": 1 }` → `201` |
 | `GET` | `/sales/active` | Venta pagada pendiente de entrega, o `{ "sale": null }` |
 | `POST` | `/sales/confirm-delivery` | `{ "saleId": 123, "delivered": true }` → `200` |
+| `POST` | `/recommendations` | Recomienda un producto disponible según la hora, lo más vendido y una pregunta opcional → `200` |
 
 #### Pruebas del contrato
 
@@ -390,6 +394,24 @@ Siguen disponibles, con `X-Maquina-Clave` o `X-Machine-Key`. El firmware nuevo n
 ```
 
 Crea la base temporal `pey_contract_test`, arranca la API en el puerto `18098` y la borra al terminar.
+
+### Recomendaciones con IA
+
+El ESP32 pide una sugerencia en `POST /api/device/recommendations` para mostrarla al cliente, y el dueño puede pedirla desde el panel en `POST /api/machines/{machineId}/recommendations` (con su sesión; una máquina ajena responde `404`). La IA (Groq) se llama **solo desde el backend**; la máquina nunca habla con el modelo ni conoce su clave.
+
+```json
+// POST /api/device/recommendations (header X-Machine-Key). Body opcional
+{ "question": "algo dulce" }
+
+// 200
+{ "laneNumber": 2, "productName": "Galletas", "price": 18.00, "message": "Prueba unas galletas para tu antojo dulce", "source": "AI" }
+```
+
+- Solo se recomiendan carriles habilitados, con producto activo y existencias disponibles. Si no hay ninguno responde `409`.
+- El modelo recibe la hora, las ventas de los últimos 30 días (a esa hora y en total) y la pregunta. Solo puede elegir un carril de la lista; si inventa uno, se ignora.
+- Si Groq falla, tarda más de 8 s, responde en otro formato o falta `GROQ_API_KEY`, se recomienda lo más vendido (`"source": "SALES"`). La venta nunca depende de la IA.
+- Las respuestas de la IA se guardan en `ai_recommendations` con `lane_id`, `product_id`, la pregunta y el mensaje.
+- La pregunta admite hasta 200 caracteres; el mensaje, hasta 200.
 
 ### Cobros — `/api/charges`
 
@@ -522,6 +544,7 @@ src/main/java/com/pey/api/
     ├── refunds/
     ├── sales/
     ├── users/
+    ├── recommendations/
     ├── webhooks/
     ├── wallets/
     ├── transactions/

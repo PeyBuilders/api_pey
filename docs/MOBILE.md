@@ -45,7 +45,7 @@ Estado de cada endpoint:
 
 | Pantalla | Qué hace | Endpoints |
 |---|---|---|
-| Recomendaciones con IA | Sugerencias por hora o por lo más vendido | 🕓 #13 |
+| Recomendaciones con IA | Sugerencias por hora o por lo más vendido | ✅ `POST /api/machines/{machineId}/recommendations` (solo dueño; body opcional `{ "question" }`) |
 
 ### Modo jurado (solo lectura)
 

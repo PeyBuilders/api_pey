@@ -18,7 +18,7 @@ SALES_EXPIRATION_MARGIN_SECONDS=2 SALES_EXPIRATION_POLL_INTERVAL=1000 DELIVERY_C
 java -jar target/*.jar > $LOG 2>&1 & API=$!
 trap 'kill $API $PEY 2>/dev/null; rm -f $DIR/mode; my -e "DROP DATABASE IF EXISTS $CONTRACT_DB"' EXIT
 
-until grep -q "Started Main\|Application run failed" $LOG; do
+until grep -qs "Started Main\|Application run failed" $LOG; do
     kill -0 $API 2>/dev/null || break
     read -r -t 1 <> <(:)
 done
