@@ -9,7 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Getter
-@Builder
+@Builder(toBuilder = true)
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class SaleDetail {
 
@@ -27,4 +27,8 @@ public class SaleDetail {
     private LocalDateTime refundedAt;
     private long pendingRefundCount;
     private BigDecimal secondsPaidToDelivered;
+
+    public SaleDetail withoutPaymentReferences() {
+        return toBuilder().transactionId(null).peyPaidAt(null).build();
+    }
 }

@@ -53,6 +53,9 @@ API REST de pagos: usuarios, wallets, depósitos/retiros y transferencias entre 
    | `GROQ_API_KEY` | API key de Groq para las recomendaciones (console.groq.com/keys). Vacía: se recomienda solo por ventas | — |
    | `GROQ_MODEL` | Modelo de Groq para las recomendaciones. Consulta los disponibles con `GET https://api.groq.com/openai/v1/models` | `openai/gpt-oss-20b` |
    | `GROQ_REASONING_EFFORT` | Cuánto "piensa" el modelo antes de responder (`low`, `medium`, `high`; en Qwen también `none`). Vacío: no se envía | `low` |
+   | `SMTP_HOST` · `SMTP_PORT` | Servidor de correo para los avisos (STARTTLS). Vacío: no se envía correo | — · `587` |
+   | `SMTP_USERNAME` · `SMTP_PASSWORD` · `SMTP_FROM` | Cuenta que envía (en Gmail, una contraseña de aplicación). `SMTP_FROM` usa el usuario si se deja vacío | — |
+   | `DB_SSL_MODE` | `REQUIRED` para una base administrada (Aiven, etc.) | `PREFERRED` |
    | `TELEGRAM_BOT_TOKEN` | Token del bot de Telegram para los avisos (se crea con @BotFather). Vacío: los avisos solo se escriben en el log | — |
    | `NOTIFICATIONS_POLL_MS` | Cada cuántos milisegundos se revisan inventario y devoluciones para avisar | `15000` |
 
@@ -106,6 +109,24 @@ Reglas que valida la base de datos:
 - Un producto asignado a un carril no se puede borrar.
 - `v_lane_stock` muestra `stock` (físico, solo baja con `DELIVERED`), `reserved` (venta activa: `CREATED`, `QR_SHOWN` o `PAID`) y `available` (lo que se puede vender).
 
+
+---
+
+## Desplegar (Render + MySQL administrado)
+
+`render.yaml` describe el servicio web. MySQL va aparte (por ejemplo Aiven), porque Render no lo ofrece.
+
+1. Crea la base MySQL 8.4 y carga el esquema una sola vez, con las credenciales que te dé el proveedor:
+
+   ```bash
+   DB_HOST=... DB_PORT=... DB_NAME=... DB_USER=... DB_PASSWORD=... ./scripts/deploy/load-schema.sh
+   ```
+
+2. En Render, **New → Blueprint** con este repositorio, y completa las variables que pide (nunca van en el repo). `JWT_SECRET` se genera solo.
+3. En el portal de Pey, registra el webhook `https://<tu-servicio>.onrender.com/api/webhooks/pey` y pon su secreto en `PEY_WEBHOOK_SECRET`.
+4. `CORS_ORIGINS` es el dominio exacto del panel web.
+
+En el plan gratuito de Render el servicio se duerme sin tráfico: mientras duerme no corren los vencimientos ni los avisos, y el primer webhook o llamada de la máquina tarda. Para las pruebas con cobros reales conviene un plan que no duerma, o mantenerlo despierto.
 
 ---
 
@@ -440,9 +461,15 @@ El mismo proceso borra las ventas `CREATED` que quedaron a medias y cierra como 
 
 El margen es el mismo que usa el webhook para decidir si un pago llegó a tiempo (`APPLIED`) o tarde (`LATE`). Corre en su propio hilo, separado del reintento de webhooks.
 
+### Qué ve el jurado
+
+Un usuario con acceso de solo lectura ve ventas, existencias y detalle de la máquina a través de `/api/dashboard/**`. En el detalle **no** recibe `transactionId` ni `peyPaidAt` (llegan en `null`), no ve devoluciones y no puede modificar nada.
+
+Al dar acceso, un correo sin cuenta responde `404`. Se acepta: solo lo puede usar un dueño con sesión, y el registro ya indica si un correo existe.
+
 ### Avisos de inventario — `/api/notifications`
 
-El dueño recibe un mensaje de Telegram cuando un carril de sus máquinas cruza un umbral o hay una devolución por hacer. El `userId` sale siempre del token.
+El dueño recibe un aviso por Telegram y/o correo cuando un carril de sus máquinas cruza un umbral o hay una devolución por hacer. El `userId` sale siempre del token.
 
 | Método | Ruta | Descripción |
 |---|---|---|
@@ -455,7 +482,7 @@ Un proceso programado revisa cada 15 segundos la vista `v_lane_stock` y las devo
 - `LOW_STOCK` y `EMPTY`: una sola vez cada vez que el carril empeora de nivel. Si se recarga y vuelve a bajar, avisa de nuevo.
 - `REFUND_PENDING`: una vez por cada pago `LATE`, `DUPLICATE` o `AMOUNT_MISMATCH` sin devolver.
 
-Lo ya avisado se guarda en la base de datos (`alert_lane_state` y `alert_refund_notified`), así que reiniciar la API no repite avisos ni pierde los que ocurrieron mientras estuvo apagada. Si Telegram falla de forma pasajera (error del servidor, límite de uso o sin conexión) el aviso se reintenta en la siguiente revisión. Si Telegram rechaza el chat, o el usuario no configuró uno, el aviso solo queda en el log. `notifyEmail` se guarda, pero todavía no se envía ningún correo.
+Lo ya avisado se guarda en la base de datos (`alert_lane_state` y `alert_refund_notified`), así que reiniciar la API no repite avisos ni pierde los que ocurrieron mientras estuvo apagada. Si Telegram falla de forma pasajera (error del servidor, límite de uso o sin conexión) el aviso se reintenta en la siguiente revisión. Si Telegram rechaza el chat, o el usuario no configuró uno, el aviso solo queda en el log. Con `notifyEmail: true` y `SMTP_HOST` configurado, el aviso también llega al correo de la cuenta; si el servidor de correo falla y Telegram tampoco lo entrega, se reintenta.
 
 ### Wallets — `/api/wallets`
 
