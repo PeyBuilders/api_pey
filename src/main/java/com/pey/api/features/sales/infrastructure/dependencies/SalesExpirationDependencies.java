@@ -1,5 +1,7 @@
 package com.pey.api.features.sales.infrastructure.dependencies;
 
+import com.pey.api.features.sales.application.usecases.CloseUndeliveredSales;
+import com.pey.api.features.sales.application.usecases.DiscardAbandonedSales;
 import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.features.sales.application.usecases.ExpireSales;
 import com.pey.api.features.sales.domain.repositories.SaleExpirationRepository;
@@ -16,6 +18,8 @@ import java.time.Duration;
 
 @Configuration
 public class SalesExpirationDependencies {
+
+    private static final Duration ABANDONED_AFTER = Duration.ofSeconds(60);
     @Bean
     public SaleExpirationRepository saleExpirationRepository(JdbcTemplate jdbcTemplate) {
         return new MySQLSaleExpirationRepository(jdbcTemplate);
@@ -32,6 +36,25 @@ public class SalesExpirationDependencies {
     }
 
     @Bean
+    public DiscardAbandonedSales discardAbandonedSales(
+            SaleExpirationRepository repository,
+            TransactionRunner transactionRunner,
+            Clock clock
+    ) {
+        return new DiscardAbandonedSales(repository, transactionRunner, clock, ABANDONED_AFTER);
+    }
+
+    @Bean
+    public CloseUndeliveredSales closeUndeliveredSales(
+            SaleExpirationRepository repository,
+            TransactionRunner transactionRunner,
+            Clock clock,
+            @Value("${app.sales.delivery.timeout-seconds:300}") long timeoutSeconds
+    ) {
+        return new CloseUndeliveredSales(repository, transactionRunner, clock, Duration.ofSeconds(timeoutSeconds));
+    }
+
+    @Bean
     public ThreadPoolTaskScheduler salesExpirationTaskScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);
@@ -43,9 +66,14 @@ public class SalesExpirationDependencies {
     public SalesExpirationScheduler salesExpirationScheduler(
             ThreadPoolTaskScheduler salesExpirationTaskScheduler,
             ExpireSales expireSales,
+            DiscardAbandonedSales discardAbandonedSales,
+            CloseUndeliveredSales closeUndeliveredSales,
             @Value("${app.sales.expiration.poll-interval:5000}") long pollIntervalMillis
     ) {
-        return new SalesExpirationScheduler(salesExpirationTaskScheduler, expireSales,
-                Duration.ofMillis(pollIntervalMillis));
+        return new SalesExpirationScheduler(salesExpirationTaskScheduler, () -> {
+            expireSales.execute();
+            discardAbandonedSales.execute();
+            closeUndeliveredSales.execute();
+        }, Duration.ofMillis(pollIntervalMillis));
     }
 }

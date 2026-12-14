@@ -88,6 +88,23 @@ public class MySQLPeyWebhookRepository implements PeyWebhookRepository {
     }
 
     @Override
+    public boolean machineHasActiveSale(Long saleId) {
+        Boolean exists = jdbcTemplate.queryForObject("""
+                SELECT EXISTS(
+                    SELECT 1
+                    FROM sales s
+                    INNER JOIN lanes l ON l.id = s.lane_id
+                    INNER JOIN lanes sibling ON sibling.machine_id = l.machine_id
+                    INNER JOIN sales active ON active.lane_id = sibling.id
+                    WHERE s.id = ?
+                      AND active.id <> s.id
+                      AND active.status IN ('CREATED', 'QR_SHOWN', 'PAID')
+                )
+                """, Boolean.class, saleId);
+        return Boolean.TRUE.equals(exists);
+    }
+
+    @Override
     public boolean savePayment(Long chargeId, String transactionId, BigDecimal amount, BigDecimal totalAmount,
                                String trackingKey, LocalDateTime paidAt, PaymentOutcome outcome) {
         return jdbcTemplate.update("""

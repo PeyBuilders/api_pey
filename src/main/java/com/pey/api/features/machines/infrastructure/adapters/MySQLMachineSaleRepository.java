@@ -44,10 +44,10 @@ public class MySQLMachineSaleRepository implements MachineSaleRepository {
         int updated = jdbcTemplate.update("""
                 UPDATE sales s
                 INNER JOIN lanes l ON l.id = s.lane_id
-                SET s.status = ?, s.closed_at = ?
+                SET s.status = ?, s.closed_at = ?, s.auto_closed = 0
                 WHERE s.id = ?
                   AND l.machine_id = ?
-                  AND s.status = 'PAID'
+                  AND (s.status = 'PAID' OR (s.status = 'DELIVERY_FAILED' AND s.auto_closed = 1))
                 """, nextStatus, Timestamp.valueOf(confirmedAt), saleId, machineId);
         if (updated == 1) {
             return SaleDeliveryConfirmation.CONFIRMED;
@@ -60,9 +60,15 @@ public class MySQLMachineSaleRepository implements MachineSaleRepository {
                 WHERE s.id = ?
                   AND l.machine_id = ?
                 """, (rs, rowNum) -> rs.getString("status"), saleId, machineId);
-        if (statuses.size() == 1 && nextStatus.equals(statuses.getFirst())) {
+        if (statuses.isEmpty()) {
+            return SaleDeliveryConfirmation.NOT_FOUND;
+        }
+        String current = statuses.getFirst();
+        if (nextStatus.equals(current)) {
             return SaleDeliveryConfirmation.ALREADY_CONFIRMED;
         }
-        return SaleDeliveryConfirmation.NOT_AVAILABLE;
+        return "DELIVERED".equals(current) || "DELIVERY_FAILED".equals(current)
+                ? SaleDeliveryConfirmation.CONFLICT
+                : SaleDeliveryConfirmation.NOT_PAID;
     }
 }

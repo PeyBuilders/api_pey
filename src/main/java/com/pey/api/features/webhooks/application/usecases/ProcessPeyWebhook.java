@@ -84,10 +84,13 @@ public class ProcessPeyWebhook {
             outcome = PaymentOutcome.AMOUNT_MISMATCH;
         } else if (repository.hasMainPayment(chargeId.get())) {
             outcome = PaymentOutcome.DUPLICATE;
+        } else if ("CANCELLED".equals(sale.saleStatus())) {
+            outcome = PaymentOutcome.LATE;
         } else if ("EXPIRED".equals(sale.saleStatus()) || "QR_SHOWN".equals(sale.saleStatus())) {
             LocalDateTime expirationDeadline = sale.expiresAt().plus(expirationMargin);
-            outcome = notification.paidAt().isAfter(expirationDeadline)
-                    ? PaymentOutcome.LATE : PaymentOutcome.APPLIED;
+            boolean tooLate = notification.paidAt().isAfter(expirationDeadline)
+                    || "EXPIRED".equals(sale.saleStatus()) && repository.machineHasActiveSale(sale.saleId());
+            outcome = tooLate ? PaymentOutcome.LATE : PaymentOutcome.APPLIED;
         } else {
             outcome = PaymentOutcome.DUPLICATE;
         }

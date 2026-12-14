@@ -1,5 +1,9 @@
 package com.pey.api.features.sales.application.usecases;
 
+import com.pey.api.features.sales.application.services.SaleReserver;
+import com.pey.api.features.products.domain.repositories.ProductRepository;
+import com.pey.api.features.products.domain.entities.Product;
+import com.pey.api.features.machines.domain.services.DeviceAccess;
 import com.pey.api.features.charges.domain.entities.CodiQr;
 import com.pey.api.features.charges.domain.entities.CodiTransaction;
 import com.pey.api.features.charges.domain.exceptions.PaymentProviderException;
@@ -11,7 +15,6 @@ import com.pey.api.features.lanes.domain.entities.Lane;
 import com.pey.api.features.lanes.domain.exceptions.LaneNotFoundException;
 import com.pey.api.features.lanes.domain.repositories.LaneRepository;
 import com.pey.api.features.machines.domain.entities.Machine;
-import com.pey.api.features.machines.domain.services.MachineAuthenticator;
 import com.pey.api.features.sales.application.dto.request.StartSaleRequest;
 import com.pey.api.features.sales.application.dto.response.StartSaleResponse;
 import com.pey.api.features.sales.domain.entities.CodiCharge;
@@ -35,6 +38,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,7 +53,9 @@ class StartSaleTest {
     private final List<Sale> sales = new ArrayList<>();
     private final List<CodiCharge> charges = new ArrayList<>();
     private final List<Long> locked = new ArrayList<>();
-    private boolean hasActiveSale;
+    private final List<Long> discarded = new ArrayList<>();
+    private Sale activeSale;
+    private boolean productActive;
     private boolean enabled;
     private int available;
     private String productName;
@@ -63,15 +70,16 @@ class StartSaleTest {
     @BeforeEach
     void setUp() {
         enabled = true;
+        productActive = true;
         available = 2;
         productName = "Agua";
         Machine machine = Machine.builder().id(MACHINE_ID).userId(1L).name("M").active(true).build();
         Lane lane = Lane.builder().id(LANE_ID).machineId(MACHINE_ID).laneNumber(1).productId(PRODUCT_ID)
                 .price(new BigDecimal("15.50")).capacity(10).enabled(true).build();
 
-        MachineAuthenticator authenticator = new MachineAuthenticator(null, null) {
+        DeviceAccess deviceAccess = new DeviceAccess(null, null) {
             @Override
-            public Machine authenticate(String rawKey) {
+            public Machine open(String rawKey) {
                 return machine;
             }
         };
@@ -85,14 +93,39 @@ class StartSaleTest {
             }
 
             @Override
-            public boolean existsActiveByMachineId(Long machineId) {
-                return hasActiveSale;
+            public Optional<Sale> findActiveByMachineId(Long machineId) {
+                return Optional.ofNullable(activeSale);
+            }
+
+            @Override
+            public Optional<Sale> findByIdAndMachineId(Long saleId, Long machineId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void discardCreated(Long saleId) {
+                discarded.add(saleId);
+            }
+
+            @Override
+            public void cancelUnpaid(Long saleId, LocalDateTime cancelledAt) {
             }
         };
-        CodiChargeRepository chargeRepository = charge -> {
-            charges.add(charge);
-            return charge;
+        CodiChargeRepository chargeRepository = new CodiChargeRepository() {
+            @Override
+            public CodiCharge save(CodiCharge charge) {
+                charges.add(charge);
+                return charge;
+            }
+
+            @Override
+            public Optional<CodiCharge> findBySaleId(Long saleId) {
+                return charges.stream().filter(charge -> charge.saleId().equals(saleId)).findFirst();
+            }
         };
+        ProductRepository productRepository = mock(ProductRepository.class);
+        when(productRepository.findById(PRODUCT_ID)).thenAnswer(call -> Optional.of(
+                Product.builder().id(PRODUCT_ID).userId(1L).name("Agua").active(productActive).build()));
         LaneRepository laneRepository = new LaneRepositoryStub(lane);
         LaneStockRepository stockRepository = new LaneStockRepository() {
             @Override
@@ -128,8 +161,10 @@ class StartSaleTest {
         };
         Clock clock = Clock.fixed(Instant.parse("2030-01-01T00:00:00Z"), ZoneOffset.UTC);
 
-        startSale = new StartSale(authenticator, lock, saleRepository, chargeRepository, laneRepository,
-                stockRepository, gateway, new DirectTransactionRunner(), clock);
+        SaleReserver reserver = new SaleReserver(lock, saleRepository, chargeRepository, laneRepository,
+                stockRepository, productRepository, clock);
+        startSale = new StartSale(deviceAccess, reserver, saleRepository, chargeRepository, gateway,
+                new DirectTransactionRunner(), clock);
     }
 
     private StartSaleResponse start() {
@@ -158,10 +193,30 @@ class StartSaleTest {
 
     @Test
     void rechazaUnaSegundaVentaActiva() {
-        hasActiveSale = true;
+        activeSale = new Sale(50L, 99L, PRODUCT_ID, BigDecimal.TEN, SaleStatus.QR_SHOWN, null, null, null, null);
 
         assertThrows(ActiveSaleException.class, this::start);
         assertTrue(sales.isEmpty());
+    }
+
+    @Test
+    void repiteElMismoQrSiElCarrilYaTieneUnoVigente() {
+        activeSale = new Sale(50L, LANE_ID, PRODUCT_ID, BigDecimal.TEN, SaleStatus.QR_SHOWN, null, null, null, null);
+        charges.add(new CodiCharge(50L, "IDC0", "qr-anterior", LocalDateTime.of(2030, 1, 1, 0, 5)));
+
+        StartSaleResponse response = start();
+
+        assertEquals(50L, response.saleId());
+        assertEquals("qr-anterior", response.qrString());
+        assertEquals(300L, response.expiresInSeconds());
+        assertTrue(sales.isEmpty());
+    }
+
+    @Test
+    void rechazaProductoDesactivado() {
+        productActive = false;
+
+        assertThrows(SaleUnavailableException.class, this::start);
     }
 
     @Test
@@ -206,5 +261,6 @@ class StartSaleTest {
 
         assertThrows(PaymentProviderException.class, this::start);
         assertTrue(charges.isEmpty());
+        assertEquals(List.of(1L), discarded);
     }
 }

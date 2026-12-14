@@ -1,6 +1,7 @@
 package com.pey.api.features.machines.application.usecases;
 
-import com.pey.api.core.exception.BusinessException;
+import com.pey.api.features.machines.application.services.SaleDeliveryRecorder;
+import com.pey.api.features.machines.domain.exceptions.MachineSaleNotFoundException;
 import com.pey.api.core.transaction.TransactionRunner;
 import com.pey.api.features.machines.application.dto.request.ConfirmMachineSaleRequest;
 import com.pey.api.features.machines.domain.entities.Machine;
@@ -30,7 +31,8 @@ class ConfirmMachineSaleDeliveryTest {
     };
     private final Clock clock = Clock.fixed(Instant.parse("2026-12-09T08:00:00Z"), ZoneOffset.UTC);
     private final ConfirmMachineSaleDelivery useCase =
-            new ConfirmMachineSaleDelivery(authenticator, repository, transactions, clock);
+            new ConfirmMachineSaleDelivery(authenticator,
+                    new SaleDeliveryRecorder(repository, transactions, clock));
 
     @Test
     void confirmaEntregaDetectadaPorElSensor() {
@@ -60,9 +62,9 @@ class ConfirmMachineSaleDeliveryTest {
     void rechazaVentasQueNoPertenecenALaMaquina() {
         when(authenticator.authenticate("machine-key")).thenReturn(Machine.builder().id(1L).userId(1L).name("M1").apiKeyHash("hash").active(true).build());
         when(repository.confirmDelivery(eq(1L), eq(99L), anyBoolean(), any()))
-                .thenReturn(SaleDeliveryConfirmation.NOT_AVAILABLE);
+                .thenReturn(SaleDeliveryConfirmation.NOT_FOUND);
 
-        assertThrows(BusinessException.class,
+        assertThrows(MachineSaleNotFoundException.class,
                 () -> useCase.execute("machine-key", new ConfirmMachineSaleRequest(99L, true)));
     }
 

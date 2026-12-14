@@ -24,6 +24,8 @@ public interface PeyWebhookRepository {
 
     boolean hasMainPayment(Long chargeId);
 
+    boolean machineHasActiveSale(Long saleId);
+
     boolean savePayment(Long chargeId, String transactionId, BigDecimal amount, BigDecimal totalAmount,
                         String trackingKey, LocalDateTime paidAt, PaymentOutcome outcome);
 

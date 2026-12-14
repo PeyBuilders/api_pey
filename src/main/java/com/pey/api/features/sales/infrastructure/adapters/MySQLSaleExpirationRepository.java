@@ -22,4 +22,20 @@ public class MySQLSaleExpirationRepository implements SaleExpirationRepository {
                   AND c.expires_at < ?
                 """, Timestamp.valueOf(closedAt), Timestamp.valueOf(expirationCutoff));
     }
+
+    @Override
+    public int discardCreatedBefore(LocalDateTime createdCutoff) {
+        return jdbcTemplate.update("DELETE FROM sales WHERE status = 'CREATED' AND created_at < ?",
+                Timestamp.valueOf(createdCutoff));
+    }
+
+    @Override
+    public int failUndeliveredPaidBefore(LocalDateTime paidCutoff, LocalDateTime closedAt) {
+        return jdbcTemplate.update("""
+                UPDATE sales
+                SET status = 'DELIVERY_FAILED', closed_at = ?, auto_closed = 1
+                WHERE status = 'PAID'
+                  AND paid_at < ?
+                """, Timestamp.valueOf(closedAt), Timestamp.valueOf(paidCutoff));
+    }
 }
